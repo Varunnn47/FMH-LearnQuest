@@ -1,0 +1,68 @@
+.auth {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.auth-main {
+  padding-block: 28px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+  padding-block: 32px;
+}
+
+.auth-card h1 {
+  font-size: 32px;
+  margin-bottom: 8px;
+}
+
+.auth-card form {
+  margin-top: 24px;
+}
+
+.alt-line {
+  margin-top: 22px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.auth-panel {
+  background: var(--ink);
+  color: #fff;
+  padding: 56px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-panel .mark {
+  position: absolute;
+  right: -120px;
+  top: -100px;
+  opacity: 0.4;
+}
+
+.auth-panel blockquote {
+  margin: 0;
+  position: relative;
+  font: 600 clamp(24px, 2.6vw, 34px) / 1.2 var(--f-d);
+  letter-spacing: -0.02em;
+  max-width: 18ch;
+}
+
+.auth-panel p {
+  position: relative;
+  margin-top: 16px;
+  opacity: 0.9;
+  max-width: 38ch;
+}

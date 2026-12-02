@@ -1,0 +1,152 @@
+@media (max-width: 980px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+  }
+
+  .rm-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rm-grid.bento {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bento .rmc:first-child {
+    grid-row: auto;
+    padding: 20px;
+  }
+
+  .bento .rmc:first-child h3 {
+    font-size: 24px;
+  }
+
+  .soon {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dash,
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .st-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lnav nav {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .auth {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-panel {
+    display: none;
+  }
+
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    display: none;
+  }
+
+  .topbar .brand {
+    display: flex;
+  }
+
+  .xp-chip .bar {
+    display: none;
+  }
+
+  .bnav {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    padding: 6px max(4px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px))
+      max(4px, env(safe-area-inset-left, 0px));
+  }
+
+  .bnav a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--muted);
+    padding: 6px 0;
+    border-radius: 10px;
+    min-width: 0;
+  }
+
+  .bnav a.on {
+    color: var(--accent);
+  }
+
+  .page {
+    padding-bottom: 100px;
+  }
+
+  #toasts {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .shot-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shot-side {
+    display: none;
+  }
+
+  .float {
+    display: none;
+  }
+
+  .shotwrap {
+    padding-bottom: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .cta {
+    padding: 32px 22px;
+  }
+
+  .soon {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sec {
+    padding-block: 52px;
+  }
+
+  .lnav .wrap {
+    gap: 10px;
+  }
+
+  .xp-chip span.lbl {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

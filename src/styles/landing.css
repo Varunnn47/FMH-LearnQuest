@@ -1,0 +1,288 @@
+.lnav {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 40;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.lnav .wrap {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 64px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 700 18px var(--f-d);
+  letter-spacing: -0.02em;
+}
+
+.lnav nav {
+  display: flex;
+  gap: 6px;
+  margin-left: 12px;
+}
+
+.lnav nav button {
+  padding: 8px 12px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.lnav nav button:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+
+.hero2 {
+  padding-block: 60px 24px;
+}
+
+.hero2 h1 {
+  font-size: clamp(38px, 6.2vw, 70px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  max-width: 14ch;
+}
+
+.hero2 .lead {
+  font-size: 19px;
+  color: var(--muted);
+  max-width: 50ch;
+  margin: 20px 0 28px;
+}
+
+.hero2 .tag {
+  margin-top: 18px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.shotwrap {
+  position: relative;
+  margin-top: 52px;
+  padding-bottom: 40px;
+}
+
+.shot {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.shot-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.shot-bar i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.shot-bar .url {
+  margin-left: 12px;
+  flex: 1;
+  max-width: 340px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+}
+
+.shot-body {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+}
+
+.shot-side {
+  border-right: 1px solid var(--line);
+  padding: 16px 12px;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.shot-side .brand {
+  font-size: 16px;
+  padding: 0 8px 14px;
+  color: var(--fg);
+}
+
+.shot-side span {
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.shot-side .on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.shot-main {
+  padding: 24px 20px 12px;
+  min-width: 0;
+}
+
+.next-m {
+  margin-top: 6px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+}
+
+.next-m .xp {
+  margin-left: auto;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.float {
+  position: absolute;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 12px 18px 12px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.f1 {
+  right: 12px;
+  top: 30%;
+}
+
+.f2 {
+  left: 12px;
+  bottom: 12%;
+}
+
+.sec {
+  padding-block: 76px;
+}
+
+.sec.alt {
+  background: var(--surface);
+  border-block: 1px solid var(--line);
+}
+
+.sec h2 {
+  font-size: clamp(28px, 3.6vw, 40px);
+  letter-spacing: -0.03em;
+}
+
+.sec .sub {
+  color: var(--muted);
+  font-size: 17px;
+  max-width: 56ch;
+  margin-top: 12px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 56px;
+}
+
+.q {
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+}
+
+.q:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.q h3 {
+  font-size: 20px;
+  margin-bottom: 6px;
+}
+
+.q p {
+  color: var(--muted);
+}
+
+.demo {
+  display: grid;
+  gap: 14px;
+}
+
+.xl {
+  display: grid;
+  gap: 8px;
+}
+
+.cta {
+  position: relative;
+  overflow: hidden;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 22px;
+  padding: 52px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.cta h2 {
+  font-size: clamp(26px, 3.4vw, 38px);
+  max-width: 20ch;
+  position: relative;
+}
+
+.cta .row {
+  position: relative;
+}
+
+.cta .mark {
+  position: absolute;
+  right: -40px;
+  top: -30px;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.foot {
+  padding-block: 36px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.foot .wrap {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: center;
+}
