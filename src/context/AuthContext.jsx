@@ -1,15 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { PBY, RM } from '../constants/roadmaps';
 import { PXP, XP } from '../constants/gamification';
-import {
-  createDemoUserRecord,
-  createUserRecord,
-  hashPassword,
-  loadSessionEmail,
-  loadUsers,
-  saveSessionEmail,
-  saveUsers,
-} from '../services/authService';
+import { supabase } from '../services/supabaseClient';
 import {
   appendLog,
   blankProgress,
@@ -22,25 +14,105 @@ import {
   touchStreak,
 } from '../utils/progress';
 import { useToast } from './ToastContext';
+import { createDemoUserRecord } from '../services/authService';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const { showToast } = useToast();
-  const [users, setUsers] = useState(() => loadUsers());
-  const [email, setEmail] = useState(() => loadSessionEmail(users));
+  const [users, setUsers] = useState({});
+  const [email, setEmail] = useState(null);
   const [authNotice, setAuthNotice] = useState('');
   const [redirectNext, setRedirectNext] = useState('');
+  const [authLoading, setAuthLoading] = useState(true);
+
   const badgeTimersRef = useRef([]);
   const usersRef = useRef(users);
   usersRef.current = users;
   const loggingOutRef = useRef(false);
+  const authUserIdRef = useRef(null);
+  const demoModeRef = useRef(false);
 
   useEffect(() => {
     return () => {
       badgeTimersRef.current.forEach(clearTimeout);
     };
   }, []);
+
+  useEffect(() => {
+  let active = true;
+
+  const loadUserData = async (authUser) => {
+    if (!authUser) {
+      if (active) {
+        setUsers({});
+        setEmail(null);
+        authUserIdRef.current = null;
+        setAuthLoading(false);
+      }
+      return;
+    }
+    if (active) {
+      setAuthLoading(true);
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', authUser.id)
+      .single();
+
+    const { data: progressData, error: progressError } = await supabase
+      .from('user_progress')
+      .select('progress')
+      .eq('user_id', authUser.id)
+      .maybeSingle();
+
+    if (profileError || progressError) {
+      console.error('Error loading user data:', profileError || progressError);
+      if (active) setAuthLoading(false);
+      return;
+    }
+    if (!profile) {
+      console.error('User profile not found.');
+      if (active) setAuthLoading(false);
+      return;
+    }
+
+    if (!active) return;
+
+    const normalizedEmail = authUser.email.toLowerCase();
+
+    const userRecord = {
+      name: profile.full_name,
+      interest: profile.interest,
+      bio: profile.bio || '',
+      gh: profile.github_url || '',
+      joinedAt: profile.created_at,
+      p: progressData?.progress || blankProgress(),
+    };
+
+    authUserIdRef.current = authUser.id;
+    setUsers({ [normalizedEmail]: userRecord });
+    setEmail(normalizedEmail);
+    setAuthLoading(false);
+  };
+
+  const {
+    data: { subscription },
+  } = supabase.auth.onAuthStateChange((_event, session) => {
+    loadUserData(session?.user || null);
+  });
+
+  supabase.auth.getSession().then(({ data: { session } }) => {
+    loadUserData(session?.user || null);
+  });
+
+  return () => {
+    active = false;
+    subscription.unsubscribe();
+  };
+}, []);
 
   const user = email ? users[email] || null : null;
   const progress = user ? user.p : null;
@@ -60,94 +132,154 @@ export function AuthProvider({ children }) {
   const commitUserUpdate = useCallback(
     (updater, { checkBadges = true } = {}) => {
       if (!email) return;
+
       const prev = usersRef.current;
       const current = prev[email];
       if (!current) return;
 
       const nextUser = { ...current, p: cloneProgress(current.p) };
-      updater(nextUser, nextUser.p);
-      const unlocked = checkBadges ? evaluateBadges(nextUser.p) : [];
 
+      updater(nextUser, nextUser.p);
+
+      const unlocked = checkBadges ? evaluateBadges(nextUser.p) : [];
       const nextUsers = { ...prev, [email]: nextUser };
+
+      // Update the UI immediately
       usersRef.current = nextUsers;
-      saveUsers(nextUsers);
       setUsers(nextUsers);
 
-      if (unlocked.length) {
-        scheduleBadgeToasts(unlocked);
-      }
+      // Save progress to Supabase for real users
+      if (!demoModeRef.current && authUserIdRef.current) {
+        supabase
+          .from('user_progress')
+          .upsert({
+            user_id: authUserIdRef.current,
+            progress: nextUser.p,
+            updated_at: new Date().toISOString(),
+          })
+          .then(({ error }) => {
+            if (error) {
+              console.error('Progress save failed:', error);
+              showToast('Could not save progress. Please try again.');
+            }
+        });
+    }
+
+    if (unlocked.length) {
+      scheduleBadgeToasts(unlocked);
+     }
     },
-    [email, scheduleBadgeToasts]
+    [email, scheduleBadgeToasts, showToast]
   );
 
   const login = useCallback(
-    (rawEmail, password) => {
+    async (rawEmail, password) => {
       loggingOutRef.current = false;
+      demoModeRef.current = false;
       const normalized = rawEmail.trim().toLowerCase();
-      const target = users[normalized];
-      if (!target || target.pw !== hashPassword(password)) {
-        return { ok: false, error: 'Email or password is incorrect. Check both and try again.' };
+
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: normalized,
+        password,
+      });
+
+      if (error) {
+        return {
+          ok: false,
+          error: 'Email or password is incorrect. Check both and try again.',
+        };
       }
-      saveSessionEmail(normalized);
-      setEmail(normalized);
+
       setAuthNotice('');
-      showToast(`Welcome, ${target.name.split(' ')[0]}`);
+      showToast(`Welcome, ${data.user.user_metadata.full_name?.split(' ')[0] || 'back'}`);
+
       return { ok: true, targetEmail: normalized };
     },
-    [users, showToast]
+    [showToast]
   );
 
   const signup = useCallback(
-    ({ name, email: rawEmail, password, interest }) => {
+    async ({ name, email: rawEmail, password, interest }) => {
       loggingOutRef.current = false;
+      demoModeRef.current = false;
       const normalized = rawEmail.trim().toLowerCase();
-      if (users[normalized]) {
+
+      const { data, error } = await supabase.auth.signUp({
+        email: normalized,
+        password,
+        options: {
+          data: {
+            full_name: name.trim(),
+            interest,
+          },
+        },
+      });
+
+      if (error) {
         return {
           ok: false,
           field: 'email',
-          error: 'An account with this email already exists. Log in instead.',
+          error: error.message,
         };
       }
-      const record = createUserRecord({ name: name.trim(), password, interest });
-      const nextUsers = { ...users, [normalized]: record };
-      saveUsers(nextUsers);
-      setUsers(nextUsers);
-      saveSessionEmail(normalized);
-      setEmail(normalized);
+
+      if (!data.session) {
+        return {
+          ok: false,
+          error: 'Account created. Please check your email to continue.',
+        };
+      }
+
       setAuthNotice('');
-      showToast(`Welcome, ${record.name.split(' ')[0]}`);
+      showToast(`Welcome, ${name.trim().split(' ')[0]}`);
+
       return { ok: true, targetEmail: normalized };
     },
-    [users, showToast]
+    [showToast]
   );
 
-  const loginDemo = useCallback(() => {
+  const loginDemo = useCallback(async () => {
     loggingOutRef.current = false;
+
+    // Clear any existing real Supabase session
+    await supabase.auth.signOut();
+
     const demoEmail = 'demo@learnquest.app';
-    let nextUsers = users;
-    if (!users[demoEmail]) {
-      nextUsers = { ...users, [demoEmail]: createDemoUserRecord() };
-      saveUsers(nextUsers);
-      setUsers(nextUsers);
-    }
-    saveSessionEmail(demoEmail);
+    const demoUser = usersRef.current[demoEmail] || createDemoUserRecord();
+
+    demoModeRef.current = true;
+    authUserIdRef.current = null;
+
+    const nextUsers = { [demoEmail]: demoUser };
+
+    usersRef.current = nextUsers;
+    setUsers(nextUsers);
     setEmail(demoEmail);
     setAuthNotice('');
-    showToast(`Welcome, ${nextUsers[demoEmail].name.split(' ')[0]}`);
-    return demoEmail;
-  }, [users, showToast]);
 
-  const logout = useCallback(() => {
-    loggingOutRef.current = true;
-    saveSessionEmail(null);
-    setEmail(null);
-    showToast('You are logged out');
+    showToast(`Welcome, ${demoUser.name.split(' ')[0]}`);
+
+    return demoEmail;
   }, [showToast]);
 
-  const emailExists = useCallback(
-    (rawEmail) => Boolean(users[rawEmail.trim().toLowerCase()]),
-    [users]
-  );
+  const logout = useCallback(async () => {
+    loggingOutRef.current = true;
+
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      console.error('Logout failed:', error);
+      showToast('Could not log out. Please try again.');
+      return;
+    }
+
+    demoModeRef.current = false;
+    authUserIdRef.current = null;
+    setUsers({});
+    setEmail(null);
+
+    showToast('You are logged out');
+  }, [showToast]);
 
   const markRoadmapVisited = useCallback(
     (rid) => {
@@ -307,7 +439,27 @@ export function AuthProvider({ children }) {
   );
 
   const updateProfile = useCallback(
-    ({ name, bio, interest, gh }) => {
+    async ({ name, bio, interest, gh }) => {
+      // Save to Supabase for real users
+      if (!demoModeRef.current && authUserIdRef.current) {
+        const { error } = await supabase
+          .from('profiles')
+          .update({
+            full_name: name,
+            bio,
+            interest,
+            github_url: gh,
+          })
+          .eq('id', authUserIdRef.current);
+
+        if (error) {
+          console.error('Profile save failed:', error);
+          showToast('Could not save profile. Please try again.');
+          return;
+        }
+      }
+
+      // Update the UI after successful database save
       commitUserUpdate(
         (u) => {
           u.name = name;
@@ -317,6 +469,7 @@ export function AuthProvider({ children }) {
         },
         { checkBadges: false }
       );
+
       showToast('Profile saved');
     },
     [commitUserUpdate, showToast]
@@ -338,6 +491,7 @@ export function AuthProvider({ children }) {
         email,
         user,
         progress,
+        authLoading,
         isAuthenticated: Boolean(user),
         loggingOutRef,
         authNotice,
@@ -348,7 +502,6 @@ export function AuthProvider({ children }) {
         signup,
         loginDemo,
         logout,
-        emailExists,
         markRoadmapVisited,
         toggleMilestone,
         setProjectStatus,

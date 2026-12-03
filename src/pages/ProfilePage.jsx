@@ -13,7 +13,7 @@ export default function ProfilePage() {
 
   const levelInfo = lvl(progress.xp);
   const completedProjects = PROJECTS.filter((x) => pstatus(progress, x.id) === 'done');
-  const joinedLabel = new Date(user.joined).toLocaleDateString(undefined, {
+  const joinedLabel = new Date(user.joinedAt).toLocaleDateString(undefined, {
     month: 'short',
     year: 'numeric',
   });
