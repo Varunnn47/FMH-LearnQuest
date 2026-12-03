@@ -74,8 +74,16 @@ function RouteEffects() {
   return null;
 }
 
+
 function ProtectedRoute({ children }) {
-  const { isAuthenticated, loggingOutRef, setAuthNotice, setRedirectNext } = useAuth();
+  const {
+    isAuthenticated,
+    authLoading,
+    loggingOutRef,
+    setAuthNotice,
+    setRedirectNext,
+  } = useAuth();
+
   const location = useLocation();
   const from = `${location.pathname}${location.search}`;
   const isLoggingOut = loggingOutRef.current;
@@ -91,18 +99,23 @@ function ProtectedRoute({ children }) {
     }
   }, [isAuthenticated, from, loggingOutRef, setAuthNotice, setRedirectNext]);
 
+  if (authLoading) return null;
+
   if (!isAuthenticated) {
     if (isLoggingOut) {
       return <Navigate to="/" replace />;
     }
     return <Navigate to="/login" state={{ from }} replace />;
   }
+
   return children;
 }
 
+
 function GuestRoute({ children }) {
-  const { isAuthenticated, redirectNext } = useAuth();
+  const { isAuthenticated, authLoading, redirectNext } = useAuth();
   const location = useLocation();
+  if (authLoading) return null;
   if (isAuthenticated) {
     const target = location.state?.from || redirectNext || '/dashboard';
     return <Navigate to={target} replace />;

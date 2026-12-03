@@ -68,7 +68,7 @@ function PasswordInput({ id, autoComplete, value, onChange, error, showMeter, in
 }
 
 export default function AuthPage({ mode }) {
-  const { authNotice, redirectNext, login, signup, loginDemo, emailExists } = useAuth();
+  const { authNotice, redirectNext, login, signup, loginDemo } = useAuth();
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
@@ -82,7 +82,6 @@ export default function AuthPage({ mode }) {
   const nameRef = useRef(null);
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
-  const timerRef = useRef(null);
 
   useEffect(() => {
     setErrors({});
@@ -90,12 +89,10 @@ export default function AuthPage({ mode }) {
     setName('');
     setEmail('');
     setPassword('');
+
     if (mode !== 'forgot') {
       setForgotSentTo('');
     }
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
   }, [mode]);
 
   const finishAuthNavigation = () => {
@@ -103,12 +100,12 @@ export default function AuthPage({ mode }) {
     navigate(target, { replace: true });
   };
 
-  const handleDemo = () => {
-    loginDemo();
+  const handleDemo = async () => {
+    await loginDemo();
     finishAuthNavigation();
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     const nextErrors = {};
     const em = email.trim().toLowerCase();
@@ -126,19 +123,21 @@ export default function AuthPage({ mode }) {
     }
 
     setBusy(true);
-    timerRef.current = setTimeout(() => {
-      const res = login(em, password);
-      if (!res.ok) {
-        setBusy(false);
-        setErrors({ password: res.error });
-        requestAnimationFrame(() => passwordRef.current?.focus());
-        return;
-      }
-      finishAuthNavigation();
-    }, 450);
+
+    const res = await login(em, password);
+
+    if (!res.ok) {
+      setBusy(false);
+      setErrors({ password: res.error });
+
+      requestAnimationFrame(() => passwordRef.current?.focus());
+      return;
+    }
+
+    finishAuthNavigation();
   };
 
-  const handleSignupSubmit = (e) => {
+  const handleSignupSubmit = async (e) => {
     e.preventDefault();
     const nextErrors = {};
     const nm = name.trim();
@@ -149,9 +148,7 @@ export default function AuthPage({ mode }) {
     }
     if (!EMAIL_REGEX.test(em)) {
       nextErrors.email = 'Enter a valid email address, like name@college.edu.';
-    } else if (emailExists(em)) {
-      nextErrors.email = 'An account with this email already exists. Log in instead.';
-    }
+    } 
     if (password.length < 8) {
       nextErrors.password = 'Use at least 8 characters.';
     }
@@ -165,15 +162,21 @@ export default function AuthPage({ mode }) {
     }
 
     setBusy(true);
-    timerRef.current = setTimeout(() => {
-      const res = signup({ name: nm, email: em, password, interest });
-      if (!res.ok) {
-        setBusy(false);
-        setErrors({ [res.field]: res.error });
-        return;
-      }
-      finishAuthNavigation();
-    }, 450);
+
+    const res = await signup({
+      name: nm,
+      email: em,
+      password,
+      interest,
+    });
+
+    if (!res.ok) {
+      setBusy(false);
+      setErrors({ [res.field || 'email']: res.error });
+      return;
+    }
+
+    finishAuthNavigation();
   };
 
   const handleForgotSubmit = (e) => {
