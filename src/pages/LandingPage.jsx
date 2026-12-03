@@ -16,7 +16,7 @@ const BADGE_DEMO = [
 ];
 
 export default function LandingPage() {
-  const { isAuthenticated, progress, loginDemo, redirectNext, setRedirectNext } = useAuth();
+  const { isAuthenticated, progress, loginDemo, redirectNext } = useAuth();
   const navigate = useNavigate();
 
   const scrollToSection = (id) => {
@@ -26,10 +26,9 @@ export default function LandingPage() {
     el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
   };
 
-  const handleDemo = () => {
-    loginDemo();
+  const handleDemo = async () => {
+    await loginDemo();
     const target = redirectNext || '/dashboard';
-    setRedirectNext('');
     navigate(target);
   };
 

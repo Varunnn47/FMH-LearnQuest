@@ -51,7 +51,7 @@ function LegacyHashRedirect() {
 function RouteEffects() {
   const { pathname } = useLocation();
   const { modal, closeModal } = useModal();
-  const { loggingOutRef } = useAuth();
+  const { authLoading, loggingOutRef } = useAuth();
 
   useEffect(() => {
     if (pathname === '/') {
@@ -59,6 +59,12 @@ function RouteEffects() {
     }
     if (modal) closeModal();
     window.scrollTo(0, 0);
+    // Intentionally run only on pathname change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+
+  useEffect(() => {
+    if (authLoading) return undefined;
     const frame = requestAnimationFrame(() => {
       const h1 = document.querySelector('h1');
       if (h1) {
@@ -67,9 +73,7 @@ function RouteEffects() {
       }
     });
     return () => cancelAnimationFrame(frame);
-    // Intentionally run only on pathname change
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname]);
+  }, [pathname, authLoading]);
 
   return null;
 }
@@ -136,9 +140,11 @@ function AppRoutes() {
   const { logout } = useAuth();
   const navigate = useNavigate();
 
-  const handleConfirmLogout = () => {
-    logout();
-    navigate('/', { replace: true });
+  const handleConfirmLogout = async () => {
+    const ok = await logout();
+    if (ok) {
+      navigate('/', { replace: true });
+    }
   };
 
   return (

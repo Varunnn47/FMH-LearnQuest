@@ -70,8 +70,8 @@
   min-width: 0;
 }
 
-.side-user b,
-.side-user span {
+.side-user > div b,
+.side-user > div span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;

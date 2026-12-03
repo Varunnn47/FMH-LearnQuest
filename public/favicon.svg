@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="170 170 1130 1130">
+  <defs>
+    <linearGradient id="lqg" gradientUnits="userSpaceOnUse" x1="170" y1="170" x2="1300" y2="1300">
+      <stop offset="0" stop-color="#12d3f0" />
+      <stop offset=".45" stop-color="#3f8ae2" />
+      <stop offset="1" stop-color="#8e2de2" />
+    </linearGradient>
+  </defs>
+  <circle cx="735" cy="735" r="515" fill="none" stroke="url(#lqg)" stroke-width="66" />
+  <path
+    fill="url(#lqg)"
+    d="M405 483H860L795 568H492V683H700L640 768H492V1155L405 1085Z"
+  />
+  <path
+    fill="url(#lqg)"
+    d="M540 973L762 678L845 775L1063 477V973H978V733L845 913L762 780L645 973Z"
+  />
+</svg>

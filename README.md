@@ -1,14 +1,14 @@
 # LearnQuest
 
-A guided self-learning web application built by the Future Makers Hub design team, migrated to a modular React + Vite architecture while preserving the original design system, interactions, and client-side persistence.
+A guided self-learning web application built by the Future Makers Hub design team, migrated to a modular React + Vite architecture with Supabase authentication and user progress persistence.
 
 ## Features
 
 - **Landing page**: Overview of the 5-question level framework, interactive roadmap preview, roadmaps bento grid, progression showcase, and theme switcher.
-- **Authentication (Prototype)**: Sign up, log in, password strength meter, forgot-password flow, and one-click Demo Account (`demo@learnquest.app`) backed by `localStorage` (`lq_users`, `lq_session`).
+- **Authentication & Demo Mode**: Supabase Auth (sign up, log in, log out) plus an instant in-memory Demo Account (`demo@learnquest.app`) with sample progress (demo progress is not persisted to Supabase).
 - **Guided Roadmaps**: Web Development, UI/UX Design, and AI & Machine Learning — 6 levels each, interactive SVG level map, milestone checklists (+20 XP), level unlock progression (+50 XP), curated resources, tools, and level projects.
 - **Projects Directory**: Filter by roadmap, difficulty, status, and keyword search; inspect project briefs and save repository links.
-- **Resources Library**: Filter 30+ curated resources by roadmap, resource type, saved bookmarks, and keyword search.
+- **Resources Library**: Filter curated resources by roadmap, resource type, saved bookmarks, and keyword search.
 - **Daily & Weekly Challenges**: Deterministic daily and weekly challenges, XP breakdown table, and streak tracking.
 - **Profile & Gamification**: Levels, XP progress, streaks, 10 unlockable badges, completed project portfolio, profile editor, and progress reset.
 - **Dark & Light Theme**: System preference detection plus persistent manual override (`lq_theme`).
@@ -17,8 +17,9 @@ A guided self-learning web application built by the Future Makers Hub design tea
 
 ### Prerequisites
 
-- Node.js 18+ (tested on v22.22.3)
-- npm 9+ (tested on 10.9.8)
+- Node.js 22+
+- npm 10+
+- A Supabase project (optional if you only want to explore Demo Mode)
 
 ### Installation
 
@@ -28,13 +29,23 @@ npm install
 
 ### Environment Configuration
 
-Copy `.env.example` to `.env` if you want to customize environment variables:
+Copy `.env.example` to `.env` and fill in your Supabase project details:
 
 ```bash
 cp .env.example .env
 ```
 
-See [`.env.example`](.env.example) for available variables. Note that authentication and user progress currently run purely in-browser via `localStorage` (inherited from the original prototype).
+```env
+VITE_APP_NAME=LearnQuest
+VITE_SUPABASE_URL=https://your-project-id.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
+```
+
+### Supabase Schema Expectations
+
+The frontend expects:
+- **`profiles` table**: `id` (UUID, PK referencing `auth.users`), `full_name`, `interest`, `bio`, `github_url`, `created_at` (with RLS allowing authenticated users to select/update their own row, plus a signup trigger creating the row from `raw_user_meta_data`).
+- **`user_progress` table**: `user_id` (UUID, PK/unique referencing `auth.users`), `progress` (`jsonb`), `updated_at` (`timestamptz`) (with RLS allowing authenticated users to select/insert/update their own row).
 
 ### Development Server
 
@@ -42,9 +53,10 @@ See [`.env.example`](.env.example) for available variables. Note that authentica
 npm run dev
 ```
 
-### Production Build & Preview
+### Tests & Production Build
 
 ```bash
+npm test
 npm run build
 npm run preview
 ```
@@ -58,8 +70,9 @@ src/
   context/      # ThemeContext, ToastContext, ModalContext, AuthContext
   layouts/      # AppShell (sidebar, topbar, bottom mobile nav) and AuthLayout
   pages/        # Landing, Auth, Dashboard, Explore, Roadmap, Projects, Resources, Challenges, Profile, NotFound
-  services/     # localStorage wrapper and prototype auth helpers
+  services/     # supabaseClient, authService helpers, localStorage wrapper
   styles/       # Modular CSS preserving original tokens, layout, and responsive rules
+  test/         # Vitest + React Testing Library integration suite
   utils/        # Date formatting, XP/level/streak calculations, progress helpers
   App.jsx       # React Router routes, legacy hash redirects, route guards
   main.jsx      # Application entry point

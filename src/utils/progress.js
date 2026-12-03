@@ -75,6 +75,30 @@ export const blankProgress = () => ({
   log: [],
 });
 
+export function normalizeProgress(raw) {
+  const base = blankProgress();
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    ...base,
+    ...raw,
+    xp: typeof raw.xp === 'number' && Number.isFinite(raw.xp) ? raw.xp : 0,
+    done: raw.done && typeof raw.done === 'object' ? raw.done : {},
+    cleared: raw.cleared && typeof raw.cleared === 'object' ? raw.cleared : {},
+    proj: raw.proj && typeof raw.proj === 'object' ? raw.proj : {},
+    saved: raw.saved && typeof raw.saved === 'object' ? raw.saved : {},
+    ch: raw.ch && typeof raw.ch === 'object' ? raw.ch : {},
+    started: raw.started && typeof raw.started === 'object' ? raw.started : {},
+    votes: raw.votes && typeof raw.votes === 'object' ? raw.votes : {},
+    badges: raw.badges && typeof raw.badges === 'object' ? raw.badges : {},
+    days: raw.days && typeof raw.days === 'object' ? raw.days : {},
+    streak: typeof raw.streak === 'number' && Number.isFinite(raw.streak) ? raw.streak : 0,
+    best: typeof raw.best === 'number' && Number.isFinite(raw.best) ? raw.best : 0,
+    lastDay: typeof raw.lastDay === 'string' ? raw.lastDay : '',
+    lastRm: typeof raw.lastRm === 'string' ? raw.lastRm : '',
+    log: Array.isArray(raw.log) ? raw.log : [],
+  };
+}
+
 export function demoProgress() {
   const p = blankProgress();
   [0, 1, 2].forEach((j) => {

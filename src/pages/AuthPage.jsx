@@ -5,6 +5,7 @@ import { ROADMAPS } from '../constants/roadmaps';
 import { useAuth } from '../context/AuthContext';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { EMAIL_REGEX } from '../services/authService';
+import { isSupabaseConfigured } from '../services/supabaseClient';
 
 function getPasswordStrength(value) {
   if (!value) {
@@ -68,7 +69,7 @@ function PasswordInput({ id, autoComplete, value, onChange, error, showMeter, in
 }
 
 export default function AuthPage({ mode }) {
-  const { authNotice, redirectNext, login, signup, loginDemo } = useAuth();
+  const { authNotice, redirectNext, login, signup, requestPasswordReset, loginDemo } = useAuth();
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
@@ -76,6 +77,7 @@ export default function AuthPage({ mode }) {
   const [password, setPassword] = useState('');
   const [interest, setInterest] = useState(ROADMAPS[0].id);
   const [errors, setErrors] = useState({});
+  const [signupNotice, setSignupNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [forgotSentTo, setForgotSentTo] = useState('');
 
@@ -85,6 +87,7 @@ export default function AuthPage({ mode }) {
 
   useEffect(() => {
     setErrors({});
+    setSignupNotice('');
     setBusy(false);
     setName('');
     setEmail('');
@@ -162,6 +165,7 @@ export default function AuthPage({ mode }) {
     }
 
     setBusy(true);
+    setSignupNotice('');
 
     const res = await signup({
       name: nm,
@@ -172,14 +176,18 @@ export default function AuthPage({ mode }) {
 
     if (!res.ok) {
       setBusy(false);
-      setErrors({ [res.field || 'email']: res.error });
+      if (res.notice) {
+        setSignupNotice(res.notice);
+      } else {
+        setErrors({ [res.field || 'email']: res.error });
+      }
       return;
     }
 
     finishAuthNavigation();
   };
 
-  const handleForgotSubmit = (e) => {
+  const handleForgotSubmit = async (e) => {
     e.preventDefault();
     const em = email.trim().toLowerCase();
     if (!EMAIL_REGEX.test(em)) {
@@ -188,6 +196,13 @@ export default function AuthPage({ mode }) {
       return;
     }
     setErrors({});
+    setBusy(true);
+    const res = await requestPasswordReset(em);
+    setBusy(false);
+    if (!res.ok) {
+      setErrors({ email: res.error });
+      return;
+    }
     setForgotSentTo(em);
   };
 
@@ -260,6 +275,11 @@ export default function AuthPage({ mode }) {
       <AuthLayout>
         <h1>Create your account</h1>
         <p className="muted">Free, and it takes under a minute.</p>
+        {signupNotice && (
+          <p className="note" role="status">
+            {signupNotice}
+          </p>
+        )}
         <form onSubmit={handleSignupSubmit} noValidate>
           <div className="field">
             <label htmlFor="su-name">Full name</label>
@@ -343,9 +363,11 @@ export default function AuthPage({ mode }) {
           <p className="muted" style={{ marginTop: 8 }}>
             If an account exists for <b>{forgotSentTo}</b>, a reset link is on its way.
           </p>
-          <p className="hint" style={{ marginTop: 10 }}>
-            This is a front-end prototype, so no email is actually sent.
-          </p>
+          {!isSupabaseConfigured && (
+            <p className="hint" style={{ marginTop: 10 }}>
+              Supabase is not configured in .env, so no email is actually sent.
+            </p>
+          )}
           <Link className="btn btn-p btn-block" style={{ marginTop: 24 }} to="/login">
             Back to log in
           </Link>
@@ -373,8 +395,8 @@ export default function AuthPage({ mode }) {
                 {errors.email || ''}
               </p>
             </div>
-            <button className="btn btn-p btn-block" type="submit">
-              Send reset link
+            <button className="btn btn-p btn-block" type="submit" disabled={busy}>
+              {busy ? 'Sending...' : 'Send reset link'}
             </button>
           </form>
           <p className="alt-line">

@@ -15,10 +15,11 @@ function ProfileEditBody({ onClose }) {
   const [interest, setInterest] = useState(user?.interest || 'web');
   const [gh, setGh] = useState(user?.gh || '');
   const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
   const nameRef = useRef(null);
   const ghRef = useRef(null);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const nextErrors = {};
     const nm = name.trim();
@@ -35,13 +36,17 @@ function ProfileEditBody({ onClose }) {
       else if (nextErrors.gh) ghRef.current?.focus();
       return;
     }
-    updateProfile({
+    setSaving(true);
+    const ok = await updateProfile({
       name: nm,
       bio: bio.trim().slice(0, 160),
       interest,
       gh: ghTrim,
     });
-    onClose();
+    setSaving(false);
+    if (ok !== false) {
+      onClose();
+    }
   };
 
   return (
@@ -100,11 +105,11 @@ function ProfileEditBody({ onClose }) {
         <p className="err">{errors.gh || ''}</p>
       </div>
       <div className="mfoot">
-        <button type="button" className="btn btn-g" onClick={onClose}>
+        <button type="button" className="btn btn-g" onClick={onClose} disabled={saving}>
           Cancel
         </button>
-        <button className="btn btn-p" type="submit">
-          Save changes
+        <button className="btn btn-p" type="submit" disabled={saving}>
+          {saving ? 'Saving...' : 'Save changes'}
         </button>
       </div>
     </form>
