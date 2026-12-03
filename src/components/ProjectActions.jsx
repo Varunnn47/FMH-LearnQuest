@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 
 export function ProjectActions({ project, status, full = false }) {
   const { setProjectStatus } = useAuth();
+  const xpReward = project.xp_reward ?? PXP[project.diff];
 
   if (status === 'todo') {
     return (
@@ -24,7 +25,7 @@ export function ProjectActions({ project, status, full = false }) {
           className="btn btn-p btn-sm"
           onClick={() => setProjectStatus(project.id, 'done')}
         >
-          Mark complete, +{PXP[project.diff]} XP
+          Mark complete, +{xpReward} XP
         </button>
         {full && (
           <button

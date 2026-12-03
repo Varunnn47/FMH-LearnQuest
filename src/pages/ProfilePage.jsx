@@ -1,25 +1,47 @@
 import { Link } from 'react-router-dom';
 import { Icon, Illustration } from '../components/Icons';
 import { PageHeader } from '../components/PageHeader';
-import { BADGES, BICON } from '../constants/gamification';
-import { PROJECTS, RM } from '../constants/roadmaps';
+import { BICON } from '../constants/gamification';
 import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
-import { initials, lvl, pstatus, streak } from '../utils/progress';
+import { useApiQuery } from '../hooks/useApiQuery';
+import { initials, lvl, streak } from '../utils/progress';
 
 export default function ProfilePage() {
   const { user, email, progress } = useAuth();
   const { openModal } = useModal();
+  const { data, error, loading } = useApiQuery('/users/me/profile');
+  const roadmaps = useApiQuery('/roadmaps');
 
-  const levelInfo = lvl(progress.xp);
-  const completedProjects = PROJECTS.filter((x) => pstatus(progress, x.id) === 'done');
-  const joinedLabel = new Date(user.joined).toLocaleDateString(undefined, {
+  const levelInfo = {
+    n: data?.stats.level ?? lvl(progress.xp).n,
+    title: data?.stats.level_title ?? lvl(progress.xp).title,
+  };
+  const completedProjects = data?.completed_projects || [];
+  const joinedLabel = new Date(data?.user.joined_at || user.joined).toLocaleDateString(undefined, {
     month: 'short',
     year: 'numeric',
   });
 
+  if (loading) return <p role="status">Loading profile...</p>;
+  if (error) {
+    return (
+      <>
+        <PageHeader title="Profile" />
+        <p className="note" role="alert">
+          {error}
+        </p>
+      </>
+    );
+  }
+
   return (
     <>
+      {roadmaps.error && (
+        <p className="note" role="alert">
+          {roadmaps.error}
+        </p>
+      )}
       <PageHeader title="Profile" />
       <section className="card">
         <div className="prof">
@@ -39,7 +61,9 @@ export default function ProfilePage() {
             <div className="row" style={{ marginTop: 10 }}>
               <span className="pill acc">Joined {joinedLabel}</span>
               <span className="pill">
-                Starting with {(RM[user.interest] || RM.web).short}
+                Starting with{' '}
+                {roadmaps.data?.find((roadmap) => roadmap.slug === user.interest)?.short_name ||
+                  user.interest}
               </span>
               {user.gh && (
                 <a
@@ -79,34 +103,34 @@ export default function ProfilePage() {
           <span>Level, {levelInfo.title}</span>
         </div>
         <div>
-          <b>{progress.xp}</b>
+          <b>{data?.stats.total_xp ?? progress.xp}</b>
           <span>Total XP</span>
         </div>
         <div>
-          <b>{streak(progress)}</b>
+          <b>{data?.stats.current_streak ?? streak(progress)}</b>
           <span>Day streak</span>
         </div>
         <div>
-          <b>{Object.keys(progress.done).length}</b>
+          <b>{data?.stats.milestones_done ?? Object.keys(progress.done).length}</b>
           <span>Milestones</span>
         </div>
         <div>
-          <b>{completedProjects.length}</b>
+          <b>{data?.stats.projects_done ?? completedProjects.length}</b>
           <span>Projects done</span>
         </div>
       </div>
 
       <h2 style={{ fontSize: 22, marginBottom: 14 }}>Badges</h2>
       <div className="bgrid">
-        {BADGES.map(([id, title, desc]) => {
-          const unlocked = Boolean(progress.badges[id]);
+        {(data?.badges || []).map((badge) => {
+          const unlocked = badge.unlocked;
           return (
-            <div key={id} className={`badge${unlocked ? '' : ' off'}`}>
+            <div key={badge.slug} className={`badge${unlocked ? '' : ' off'}`}>
               <span className="bi">
-                <Icon name={unlocked ? BICON[id] : 'lock'} />
+                <Icon name={unlocked ? BICON[badge.slug] || badge.icon : 'lock'} />
               </span>
-              <b>{title}</b>
-              <span>{desc}</span>
+              <b>{badge.title}</b>
+              <span>{badge.description}</span>
             </div>
           );
         })}
@@ -115,14 +139,14 @@ export default function ProfilePage() {
       <h2 style={{ fontSize: 22, margin: '32px 0 14px' }}>Completed projects</h2>
       {completedProjects.length > 0 ? (
         <div className="card">
-          {completedProjects.map((x) => {
-            const repo = progress.proj[x.id]?.repo;
+          {completedProjects.map((project) => {
+            const repo = project.repo_url || progress.proj[project.slug]?.repo || '';
             return (
-              <div key={x.id} className="lrow">
+              <div key={project.slug} className="lrow">
                 <div>
-                  <b>{x.t}</b>
+                  <b>{project.title}</b>
                   <span className="sm muted">
-                    {RM[x.rid].short}, Level {x.lv + 1}
+                    {project.roadmap_short}, Level {project.stage_order + 1}
                   </span>
                 </div>
                 {repo && repo.indexOf('https://') === 0 ? (
@@ -138,7 +162,9 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     className="btn btn-s btn-sm"
-                    onClick={(e) => openModal({ type: 'project', id: x.id }, e.currentTarget)}
+                    onClick={(e) =>
+                      openModal({ type: 'project', id: project.slug }, e.currentTarget)
+                    }
                   >
                     Add repo link
                   </button>

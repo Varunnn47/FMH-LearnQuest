@@ -3,9 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { RoadmapFilterChips } from '../components/RoadmapFilterChips';
 import { StatusPill } from '../components/StatusPill';
-import { PROJECTS, RM } from '../constants/roadmaps';
 import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
+import { useApiQuery } from '../hooks/useApiQuery';
 import { pstatus } from '../utils/progress';
 
 export default function ProjectsPage() {
@@ -20,28 +20,36 @@ export default function ProjectsPage() {
 
   const updateFilter = (key, value) => {
     const next = new URLSearchParams(searchParams);
-    if (!value || value === 'all') {
-      next.delete(key);
-    } else {
-      next.set(key, value);
-    }
+    if (!value || value === 'all') next.delete(key);
+    else next.set(key, value);
     setSearchParams(next, { replace: true });
   };
 
-  const clearFilters = () => {
-    setSearchParams({}, { replace: true });
-  };
+  const clearFilters = () => setSearchParams({}, { replace: true });
+  const query = new URLSearchParams({ page: '1', page_size: '100' });
+  if (rid !== 'all') query.set('rid', rid);
+  if (diff !== 'all') query.set('diff', diff);
+  if (status !== 'all') query.set('status', status);
+  if (q) query.set('q', q);
 
-  const filteredProjects = useMemo(() => {
-    const query = q.toLowerCase();
-    return PROJECTS.filter(
-      (x) =>
-        (rid === 'all' || x.rid === rid) &&
-        (diff === 'all' || x.diff === diff) &&
-        (status === 'all' || pstatus(progress, x.id) === status) &&
-        (!query || `${x.t} ${x.d} ${x.skills.join(' ')}`.toLowerCase().includes(query))
-    );
-  }, [progress, rid, diff, status, q]);
+  const { data, error, loading } = useApiQuery(`/projects?${query.toString()}`);
+  const projects = useMemo(
+    () =>
+      (data?.items || []).map((project) => ({
+        ...project,
+        id: project.slug,
+        rid: project.roadmap_slug,
+        lv: project.stage_order,
+        t: project.title,
+        d: project.description,
+        diff: project.difficulty,
+        out: project.expected_outcome,
+        ext: project.extensions,
+        status: project.status,
+        repo: project.repo_url,
+      })),
+    [data]
+  );
 
   return (
     <>
@@ -85,49 +93,62 @@ export default function ProjectsPage() {
         </div>
       </div>
 
-      <div className="pgrid">
-        {filteredProjects.length === 0 ? (
-          <div className="empty" style={{ gridColumn: '1 / -1' }}>
-            <p>No projects match these filters.</p>
-            <button type="button" className="btn btn-g btn-sm" onClick={clearFilters}>
-              Clear filters
-            </button>
-          </div>
-        ) : (
-          filteredProjects.map((x) => {
-            const s = pstatus(progress, x.id);
-            return (
-              <article key={x.id} className="card pcard">
-                <div className="between">
-                  <span className="pill acc">
-                    {RM[x.rid].short}, Level {x.lv + 1}
-                  </span>
-                  <span className="pill warn">{x.diff}</span>
-                </div>
-                <h3>{x.t}</h3>
-                <p className="muted sm">{x.d}</p>
-                <div className="chips">
-                  {x.skills.slice(0, 3).map((k) => (
-                    <span key={k} className="chip">
-                      {k}
+      {loading && <p role="status">Loading projects...</p>}
+      {error && (
+        <p className="note" role="alert">
+          {error}
+        </p>
+      )}
+      {!loading && !error && (
+        <div className="pgrid">
+          {projects.length === 0 ? (
+            <div className="empty" style={{ gridColumn: '1 / -1' }}>
+              <p>No projects match these filters.</p>
+              <button type="button" className="btn btn-g btn-sm" onClick={clearFilters}>
+                Clear filters
+              </button>
+            </div>
+          ) : (
+            projects.map((project) => {
+              const projectStatus = pstatus(progress, project.id);
+              return (
+                <article key={project.id} className="card pcard">
+                  <div className="between">
+                    <span className="pill acc">
+                      {project.roadmap_short}, Level {project.lv + 1}
                     </span>
-                  ))}
-                </div>
-                <div className="between">
-                  <StatusPill status={s} />
-                  <button
-                    type="button"
-                    className="btn btn-g btn-sm"
-                    onClick={(e) => openModal({ type: 'project', id: x.id }, e.currentTarget)}
-                  >
-                    View details
-                  </button>
-                </div>
-              </article>
-            );
-          })
-        )}
-      </div>
+                    <span className="pill warn">{project.diff}</span>
+                  </div>
+                  <h3>{project.t}</h3>
+                  <p className="muted sm">{project.d}</p>
+                  <div className="chips">
+                    {project.skills.slice(0, 3).map((skill) => (
+                      <span key={skill} className="chip">
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="between">
+                    <StatusPill status={projectStatus} />
+                    <button
+                      type="button"
+                      className="btn btn-g btn-sm"
+                      onClick={(event) =>
+                        openModal(
+                          { type: 'project', id: project.id, project },
+                          event.currentTarget
+                        )
+                      }
+                    >
+                      View details
+                    </button>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+      )}
     </>
   );
 }

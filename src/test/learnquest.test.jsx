@@ -1,12 +1,50 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import App from '../App';
+import { RoadmapCard } from '../components/RoadmapCard';
+import { clearSession } from '../services/apiClient';
+import { blankProgress } from '../utils/progress';
+import { createMockApi } from './mockApi';
+
+beforeEach(() => {
+  clearSession();
+  vi.stubGlobal('fetch', createMockApi().fetch);
+});
 
 function renderAt(path) {
   window.history.pushState({}, '', path);
   return render(<App />);
 }
+
+describe('RoadmapCard API data', () => {
+  it('uses server progress and stage/project counts', () => {
+    render(
+      <MemoryRouter>
+        <RoadmapCard
+          roadmap={{
+            id: 'web',
+            name: 'Web Development',
+            tag: 'Build for the web.',
+            desc: 'A server-defined roadmap.',
+            stage_count: 2,
+            milestone_count: 4,
+            project_count: 1,
+            progress_pct: 75,
+            stage_states: ['done', 'cur'],
+            stages: [{}, {}],
+          }}
+          progress={blankProgress()}
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('75%')).toBeInTheDocument();
+    expect(screen.getByText('Levels').parentElement).toHaveTextContent('2');
+    expect(screen.getByText('Projects').parentElement).toHaveTextContent('1');
+  });
+});
 
 describe('LearnQuest React Migration', () => {
   it('renders landing page and toggles theme with persistence', async () => {
@@ -42,7 +80,7 @@ describe('LearnQuest React Migration', () => {
     expect(
       await screen.findByRole('heading', { name: 'Web Development', level: 1 })
     ).toBeInTheDocument();
-    expect(localStorage.getItem('lq_session')).toBe('demo@learnquest.app');
+    expect(sessionStorage.getItem('lq_refresh_token')).toBe('test-refresh-token');
   });
 
   it('validates login, signup with password strength meter, and forgot password', async () => {
@@ -60,9 +98,12 @@ describe('LearnQuest React Migration', () => {
       await screen.findByRole('heading', { name: 'Reset your password' })
     ).toBeInTheDocument();
     await user.type(screen.getByLabelText('Email'), 'student@college.edu');
-    await user.click(screen.getByRole('button', { name: 'Send reset link' }));
-    expect(await screen.findByRole('heading', { name: 'Check your inbox' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check reset availability' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Password reset unavailable' })
+    ).toBeInTheDocument();
     expect(screen.getByText('student@college.edu')).toBeInTheDocument();
+    expect(screen.getByText(/no reset email was sent/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('link', { name: 'Back to log in' }));
     await user.click(await screen.findByRole('link', { name: 'Create an account' }));
@@ -100,7 +141,7 @@ describe('LearnQuest React Migration', () => {
 
     const voteBtn = screen.getAllByRole('button', { name: 'Vote for this' })[0];
     await user.click(voteBtn);
-    expect(screen.getByRole('button', { name: 'Voted' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Voted' })).toBeInTheDocument();
 
     await user.click(screen.getAllByRole('link', { name: 'Continue' })[0]);
     expect(
@@ -209,39 +250,8 @@ describe('LearnQuest React Migration', () => {
     renderAt('/this-route-does-not-exist');
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
 
-    localStorage.setItem(
-      'lq_users',
-      JSON.stringify({
-        'a@b.com': {
-          name: 'Alex',
-          pw: '0',
-          interest: 'web',
-          joined: Date.now(),
-          bio: '',
-          gh: '',
-          p: {
-            xp: 0,
-            done: {},
-            cleared: {},
-            proj: {},
-            saved: {},
-            ch: {},
-            started: {},
-            votes: {},
-            badges: {},
-            days: {},
-            streak: 0,
-            best: 0,
-            lastDay: '',
-            lastRm: '',
-            log: [],
-          },
-        },
-      })
-    );
-    localStorage.setItem('lq_session', 'a@b.com');
-
     renderAt('/roadmap-uiux');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Try the demo account' }));
     expect(await screen.findByRole('heading', { name: 'UI/UX Design', level: 1 })).toBeInTheDocument();
   });
 });

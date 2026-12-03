@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icons';
-import { ROADMAPS } from '../constants/roadmaps';
 import { useAuth } from '../context/AuthContext';
+import { useApiQuery } from '../hooks/useApiQuery';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { EMAIL_REGEX } from '../services/authService';
 
@@ -68,13 +68,14 @@ function PasswordInput({ id, autoComplete, value, onChange, error, showMeter, in
 }
 
 export default function AuthPage({ mode }) {
-  const { authNotice, redirectNext, login, signup, loginDemo, emailExists } = useAuth();
+  const { authNotice, redirectNext, login, signup, loginDemo, forgotPassword } = useAuth();
   const navigate = useNavigate();
+  const { data: roadmaps, error: roadmapError } = useApiQuery('/roadmaps');
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [interest, setInterest] = useState(ROADMAPS[0].id);
+  const [interest, setInterest] = useState('web');
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [forgotSentTo, setForgotSentTo] = useState('');
@@ -82,7 +83,6 @@ export default function AuthPage({ mode }) {
   const nameRef = useRef(null);
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
-  const timerRef = useRef(null);
 
   useEffect(() => {
     setErrors({});
@@ -93,19 +93,28 @@ export default function AuthPage({ mode }) {
     if (mode !== 'forgot') {
       setForgotSentTo('');
     }
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
   }, [mode]);
+
+  useEffect(() => {
+    if (roadmaps?.length && !roadmaps.some((roadmap) => roadmap.slug === interest)) {
+      setInterest(roadmaps[0].slug);
+    }
+  }, [interest, roadmaps]);
 
   const finishAuthNavigation = () => {
     const target = redirectNext || '/dashboard';
     navigate(target, { replace: true });
   };
 
-  const handleDemo = () => {
-    loginDemo();
-    finishAuthNavigation();
+  const handleDemo = async () => {
+    setBusy(true);
+    try {
+      await loginDemo();
+      finishAuthNavigation();
+    } catch (error) {
+      setBusy(false);
+      setErrors({ password: error.message || 'Could not sign in to the demo account.' });
+    }
   };
 
   const handleLoginSubmit = (e) => {
@@ -126,16 +135,13 @@ export default function AuthPage({ mode }) {
     }
 
     setBusy(true);
-    timerRef.current = setTimeout(() => {
-      const res = login(em, password);
-      if (!res.ok) {
+    void login(em, password)
+      .then(() => finishAuthNavigation())
+      .catch((error) => {
         setBusy(false);
-        setErrors({ password: res.error });
+        setErrors({ [error.field || 'password']: error.message || 'Could not log in.' });
         requestAnimationFrame(() => passwordRef.current?.focus());
-        return;
-      }
-      finishAuthNavigation();
-    }, 450);
+      });
   };
 
   const handleSignupSubmit = (e) => {
@@ -149,8 +155,6 @@ export default function AuthPage({ mode }) {
     }
     if (!EMAIL_REGEX.test(em)) {
       nextErrors.email = 'Enter a valid email address, like name@college.edu.';
-    } else if (emailExists(em)) {
-      nextErrors.email = 'An account with this email already exists. Log in instead.';
     }
     if (password.length < 8) {
       nextErrors.password = 'Use at least 8 characters.';
@@ -165,15 +169,12 @@ export default function AuthPage({ mode }) {
     }
 
     setBusy(true);
-    timerRef.current = setTimeout(() => {
-      const res = signup({ name: nm, email: em, password, interest });
-      if (!res.ok) {
+    void signup({ name: nm, email: em, password, interest })
+      .then(() => finishAuthNavigation())
+      .catch((error) => {
         setBusy(false);
-        setErrors({ [res.field]: res.error });
-        return;
-      }
-      finishAuthNavigation();
-    }, 450);
+        setErrors({ [error.field || 'email']: error.message || 'Could not create your account.' });
+      });
   };
 
   const handleForgotSubmit = (e) => {
@@ -185,7 +186,13 @@ export default function AuthPage({ mode }) {
       return;
     }
     setErrors({});
-    setForgotSentTo(em);
+    setBusy(true);
+    void forgotPassword(em)
+      .then(() => setForgotSentTo(em))
+      .catch((error) =>
+        setErrors({ email: error.message || 'Could not request a reset link.' })
+      )
+      .finally(() => setBusy(false));
   };
 
   if (mode === 'login') {
@@ -236,8 +243,8 @@ export default function AuthPage({ mode }) {
           </button>
         </form>
         <div className="or">or</div>
-        <button className="btn btn-g btn-block" type="button" onClick={handleDemo}>
-          Try the demo account
+        <button className="btn btn-g btn-block" type="button" onClick={handleDemo} disabled={busy}>
+          {busy ? 'Signing in...' : 'Try the demo account'}
         </button>
         <p className="hint" style={{ marginTop: 10, textAlign: 'center' }}>
           The demo account comes with sample progress.
@@ -311,12 +318,13 @@ export default function AuthPage({ mode }) {
               value={interest}
               onChange={(e) => setInterest(e.target.value)}
             >
-              {ROADMAPS.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
+              {(roadmaps || []).map((roadmap) => (
+                <option key={roadmap.slug} value={roadmap.slug}>
+                  {roadmap.name}
                 </option>
               ))}
             </select>
+            {roadmapError && <p className="err">{roadmapError}</p>}
           </div>
           <button className="btn btn-p btn-block" type="submit" disabled={busy}>
             {busy ? 'Creating account...' : 'Create account'}
@@ -336,12 +344,13 @@ export default function AuthPage({ mode }) {
     <AuthLayout>
       {forgotSentTo ? (
         <>
-          <h1>Check your inbox</h1>
+          <h1>Password reset unavailable</h1>
           <p className="muted" style={{ marginTop: 8 }}>
-            If an account exists for <b>{forgotSentTo}</b>, a reset link is on its way.
+            Password reset email delivery is not configured, so no reset email was sent to{' '}
+            <b>{forgotSentTo}</b>.
           </p>
           <p className="hint" style={{ marginTop: 10 }}>
-            This is a front-end prototype, so no email is actually sent.
+            You can still log in with your existing password.
           </p>
           <Link className="btn btn-p btn-block" style={{ marginTop: 24 }} to="/login">
             Back to log in
@@ -350,7 +359,9 @@ export default function AuthPage({ mode }) {
       ) : (
         <>
           <h1>Reset your password</h1>
-          <p className="muted">Enter your email and we will send you a reset link.</p>
+          <p className="muted">
+            Enter your email to check whether password reset is available for your account.
+          </p>
           <form onSubmit={handleForgotSubmit} noValidate>
             <div className="field">
               <label htmlFor="fg-email">Email</label>
@@ -370,8 +381,8 @@ export default function AuthPage({ mode }) {
                 {errors.email || ''}
               </p>
             </div>
-            <button className="btn btn-p btn-block" type="submit">
-              Send reset link
+            <button className="btn btn-p btn-block" type="submit" disabled={busy}>
+              {busy ? 'Checking...' : 'Check reset availability'}
             </button>
           </form>
           <p className="alt-line">

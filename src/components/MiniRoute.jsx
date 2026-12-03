@@ -6,7 +6,9 @@ export function MiniRoute({ roadmap, progress }) {
     <div className="mini" aria-hidden="true">
       {roadmap.stages.map((_, i) => {
         let cls = '';
-        if (progress) {
+        if (roadmap.stage_states) {
+          cls = roadmap.stage_states[i] === 'done' ? 'done' : roadmap.stage_states[i] === 'cur' ? 'cur' : '';
+        } else if (progress) {
           cls = stageComplete(progress, roadmap.id, i)
             ? 'done'
             : stageUnlocked(progress, roadmap.id, i)

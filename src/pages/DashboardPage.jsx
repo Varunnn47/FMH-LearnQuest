@@ -2,54 +2,56 @@ import { Link } from 'react-router-dom';
 import { Icon, Illustration } from '../components/Icons';
 import { PageHeader } from '../components/PageHeader';
 import { ProgressBar } from '../components/ProgressBar';
-import { BADGES, BICON, XP } from '../constants/gamification';
-import { PROJECTS, RM, ROADMAPS } from '../constants/roadmaps';
+import { BICON } from '../constants/gamification';
 import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
-import { rel, today, ymd } from '../utils/date';
-import {
-  currentStage,
-  dailyC,
-  lvl,
-  msKey,
-  pstatus,
-  rmPct,
-  streak,
-} from '../utils/progress';
+import { useApiQuery } from '../hooks/useApiQuery';
+import { rel } from '../utils/date';
+
+function modalProject(project) {
+  return {
+    id: project.slug,
+    rid: project.roadmap_slug,
+    lv: project.stage_order,
+    t: project.title,
+    d: project.description,
+    diff: project.difficulty,
+    skills: project.skills,
+    out: project.expected_outcome,
+    ext: project.extensions,
+    tools: project.tools,
+    xp_reward: project.xp_reward,
+    roadmap_name: project.roadmap_name,
+    roadmap_short: project.roadmap_short,
+  };
+}
 
 export default function DashboardPage() {
   const { user, progress, completeChallenge } = useAuth();
   const { openModal } = useModal();
+  const { data, error, loading } = useApiQuery('/dashboard');
 
-  const levelInfo = lvl(progress.xp);
-  const firstName = user.name.split(' ')[0];
-  const curId =
-    progress.lastRm && RM[progress.lastRm]
-      ? progress.lastRm
-      : user.interest && RM[user.interest]
-        ? user.interest
-        : 'web';
-  const curRoadmap = RM[curId];
-  const cs = currentStage(progress, curId);
-  const stage = curRoadmap.stages[cs];
-  const pct = rmPct(progress, curId);
-  const nextMilestoneIdx = stage.m.findIndex((_, j) => !progress.done[msKey(curId, cs, j)]);
-
-  const days = [];
-  for (let i = 6; i >= 0; i -= 1) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    days.push([ymd(d), 'SMTWTFS'[d.getDay()], i === 0]);
+  if (loading) return <p role="status">Loading your dashboard...</p>;
+  if (error) {
+    return (
+      <>
+        <PageHeader title={`Welcome back, ${user.name.split(' ')[0]}`} />
+        <p className="note" role="alert">
+          {error}
+        </p>
+      </>
+    );
   }
 
-  const dc = dailyC();
-  const dk = `d-${today()}`;
-  const dailyDone = Boolean(progress.ch[dk]);
-  const ongoing = PROJECTS.filter((x) => pstatus(progress, x.id) === 'progress');
-  const earnedBadges = BADGES.filter((b) => progress.badges[b[0]])
-    .sort((a, b) => progress.badges[b[0]] - progress.badges[a[0]])
-    .slice(0, 4);
-
+  const next = data.next_activity;
+  const daily = data.daily_challenge;
+  const dailyDone = daily.completed || Boolean(progress.ch[daily.period_key]);
+  const levelInfo = {
+    n: data.level.level,
+    title: data.level.title,
+    pct: data.level.progress_pct,
+    next: data.level.next_level_xp,
+  };
   const dateLabel = new Date().toLocaleDateString(undefined, {
     weekday: 'long',
     day: 'numeric',
@@ -58,13 +60,13 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader title={`Welcome back, ${firstName}`} subtitle={dateLabel} />
+      <PageHeader title={`Welcome back, ${user.name.split(' ')[0]}`} subtitle={dateLabel} />
       <div className="dash">
         <div className="stack">
-          {pct === 100 ? (
+          {next.roadmap_completed ? (
             <section className="card go">
               <p className="meta">Roadmap complete</p>
-              <h2>You finished {curRoadmap.name}</h2>
+              <h2>You finished {next.roadmap_name}</h2>
               <p className="meta">Pick another roadmap to keep your streak going.</p>
               <div style={{ marginTop: 18 }}>
                 <Link className="btn btn-w" to="/explore">
@@ -75,14 +77,14 @@ export default function DashboardPage() {
           ) : (
             <section className="card go">
               <p className="meta">Continue where you left off</p>
-              <h2>{stage.m[nextMilestoneIdx]}</h2>
+              <h2>{next.next_milestone_title || next.stage_title}</h2>
               <p className="meta">
-                {curRoadmap.name}, Level {cs + 1}: {stage.t}
+                {next.roadmap_name}, Level {next.stage_order + 1}: {next.stage_title}
               </p>
-              <ProgressBar value={pct} />
+              <ProgressBar value={next.progress_pct} />
               <div className="between">
-                <span className="meta">{pct}% of roadmap</span>
-                <Link className="btn btn-w btn-sm" to={`/roadmap/${curId}`}>
+                <span className="meta">{next.progress_pct}% of roadmap</span>
+                <Link className="btn btn-w btn-sm" to={`/roadmap/${next.roadmap_slug}`}>
                   Continue <Icon name="arrow" />
                 </Link>
               </div>
@@ -91,23 +93,20 @@ export default function DashboardPage() {
 
           <section className="card">
             <h3>Your roadmaps</h3>
-            {ROADMAPS.map((r) => {
-              const q = rmPct(progress, r.id);
-              return (
-                <div key={r.id} className="lrow">
-                  <div>
-                    <b>{r.name}</b>
-                    <ProgressBar value={q} />
-                  </div>
-                  <span className="sm muted" style={{ width: 38, textAlign: 'right' }}>
-                    {q}%
-                  </span>
-                  <Link className="btn btn-s btn-sm" to={`/roadmap/${r.id}`}>
-                    {q > 0 ? 'Open' : 'Start'}
-                  </Link>
+            {data.roadmaps.map((roadmap) => (
+              <div key={roadmap.slug} className="lrow">
+                <div>
+                  <b>{roadmap.name}</b>
+                  <ProgressBar value={roadmap.progress_pct} />
                 </div>
-              );
-            })}
+                <span className="sm muted" style={{ width: 38, textAlign: 'right' }}>
+                  {roadmap.progress_pct}%
+                </span>
+                <Link className="btn btn-s btn-sm" to={`/roadmap/${roadmap.slug}`}>
+                  {roadmap.progress_pct > 0 ? 'Open' : 'Start'}
+                </Link>
+              </div>
+            ))}
           </section>
 
           <section className="card">
@@ -117,19 +116,24 @@ export default function DashboardPage() {
                 All projects
               </Link>
             </div>
-            {ongoing.length > 0 ? (
-              ongoing.map((x) => (
-                <div key={x.id} className="lrow">
+            {data.ongoing_projects.length > 0 ? (
+              data.ongoing_projects.map((project) => (
+                <div key={project.slug} className="lrow">
                   <div>
-                    <b>{x.t}</b>
+                    <b>{project.title}</b>
                     <span className="sm muted">
-                      {RM[x.rid].short}, Level {x.lv + 1}
+                      {project.roadmap_short}, Level {project.stage_order + 1}
                     </span>
                   </div>
                   <button
                     type="button"
                     className="btn btn-s btn-sm"
-                    onClick={(e) => openModal({ type: 'project', id: x.id }, e.currentTarget)}
+                    onClick={(event) =>
+                      openModal(
+                        { type: 'project', id: project.slug, project: modalProject(project) },
+                        event.currentTarget
+                      )
+                    }
                   >
                     Open
                   </button>
@@ -157,25 +161,25 @@ export default function DashboardPage() {
               <ProgressBar value={levelInfo.pct} />
             </div>
             <p className="sm muted">
-              {progress.xp} XP total, {levelInfo.next} XP to Level {levelInfo.n + 1}
+              {data.total_xp} XP total, {levelInfo.next} XP to Level {levelInfo.n + 1}
             </p>
           </section>
 
           <section className="card">
             <div className="between">
-              <h3 style={{ margin: 0 }}>{streak(progress)} day streak</h3>
+              <h3 style={{ margin: 0 }}>{data.current_streak} day streak</h3>
               <span style={{ color: '#f5820b' }}>
                 <Icon name="flame" />
               </span>
             </div>
             <div className="strip">
-              {days.map(([key, dayChar, isToday]) => (
+              {data.streak_days.map((day) => (
                 <span
-                  key={key}
-                  className={`${progress.days[key] ? 'on ' : ''}${isToday ? 'td' : ''}`}
+                  key={day.date}
+                  className={`${day.active ? 'on ' : ''}${day.is_today ? 'td' : ''}`}
                 >
                   <i />
-                  {dayChar}
+                  {day.day_char}
                 </span>
               ))}
             </div>
@@ -183,21 +187,23 @@ export default function DashboardPage() {
 
           <section className="card">
             <h3>Today&apos;s challenge</h3>
-            <b>{dc[0]}</b>
+            <b>{daily.title}</b>
             <p className="sm muted" style={{ margin: '4px 0 14px' }}>
-              {dc[1]}
+              {daily.description}
             </p>
             {dailyDone ? (
               <span className="pill good">
-                <Icon name="check" /> Completed, +{XP.daily} XP
+                <Icon name="check" /> Completed, +{daily.xp_reward} XP
               </span>
             ) : (
               <button
                 type="button"
                 className="btn btn-p btn-sm"
-                onClick={() => completeChallenge(dk, XP.daily, 'the daily challenge')}
+                onClick={() =>
+                  completeChallenge(daily.period_key, daily.xp_reward, 'the daily challenge')
+                }
               >
-                Mark complete, +{XP.daily} XP
+                Mark complete, +{daily.xp_reward} XP
               </button>
             )}
           </section>
@@ -209,29 +215,29 @@ export default function DashboardPage() {
                 All
               </Link>
             </div>
-            {earnedBadges.length > 0 ? (
+            {data.earned_badges.length > 0 ? (
               <div className="badges">
-                {earnedBadges.map((b) => (
-                  <span key={b[0]} className="pill acc">
-                    <Icon name={BICON[b[0]]} />
-                    {b[1]}
+                {data.earned_badges.map((badge) => (
+                  <span key={badge.slug} className="pill acc">
+                    <Icon name={BICON[badge.slug] || badge.icon} />
+                    {badge.title}
                   </span>
                 ))}
               </div>
             ) : (
-              <p className="muted sm">Complete one milestone to earn First step.</p>
+              <p className="muted sm">Complete one milestone to earn your first badge.</p>
             )}
           </section>
 
           <section className="card">
             <h3>Recent activity</h3>
-            {progress.log.length > 0 ? (
-              progress.log.slice(0, 5).map((a, idx) => (
-                <div key={`${a.t}-${idx}`} className="lrow">
+            {data.recent_activity.length > 0 ? (
+              data.recent_activity.map((activity, index) => (
+                <div key={`${activity.t}-${index}`} className="lrow">
                   <div>
-                    <span>{a.m}</span>
+                    <span>{activity.m}</span>
                   </div>
-                  <span className="sm muted">{rel(a.t)}</span>
+                  <span className="sm muted">{rel(activity.t)}</span>
                 </div>
               ))
             ) : (

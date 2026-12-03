@@ -3,8 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { Icon, Illustration } from '../components/Icons';
 import { PageHeader } from '../components/PageHeader';
 import { RoadmapFilterChips } from '../components/RoadmapFilterChips';
-import { RESOURCES, RM } from '../constants/roadmaps';
 import { useAuth } from '../context/AuthContext';
+import { useApiQuery } from '../hooks/useApiQuery';
 
 const RESOURCE_TYPES = ['all', 'Docs', 'Tutorial', 'Course', 'Video', 'Interactive', 'Book'];
 
@@ -19,39 +19,42 @@ export default function ResourcesPage() {
 
   const updateFilter = (key, value) => {
     const next = new URLSearchParams(searchParams);
-    if (!value || value === 'all' || value === false) {
-      next.delete(key);
-    } else {
-      next.set(key, value === true ? '1' : value);
-    }
+    if (!value || value === 'all' || value === false) next.delete(key);
+    else next.set(key, value === true ? '1' : value);
     setSearchParams(next, { replace: true });
   };
+  const clearFilters = () => setSearchParams({}, { replace: true });
 
-  const clearFilters = () => {
-    setSearchParams({}, { replace: true });
-  };
+  const query = new URLSearchParams({ page: '1', page_size: '200' });
+  if (rid !== 'all') query.set('rid', rid);
+  if (ty !== 'all') query.set('ty', ty);
+  if (savedOnly) query.set('saved', 'true');
+  if (q) query.set('q', q);
 
-  const filteredResources = useMemo(() => {
-    const query = q.toLowerCase();
-    return RESOURCES.filter(
-      (x) =>
-        (rid === 'all' || x.rid === rid) &&
-        (ty === 'all' || x.ty === ty) &&
-        (!savedOnly || Boolean(progress.saved[x.id])) &&
-        (!query || x.t.toLowerCase().includes(query))
-    );
-  }, [progress, rid, ty, savedOnly, q]);
-
+  const { data, error, loading } = useApiQuery(`/resources?${query.toString()}`);
+  const resources = useMemo(
+    () =>
+      (data?.items || []).map((resource) => ({
+        ...resource,
+        id: resource.slug,
+        rid: resource.roadmap_slug,
+        lv: resource.stage_order,
+        t: resource.title,
+        u: resource.url,
+        ty: resource.resource_type,
+      })),
+    [data]
+  );
   const noSavedAtAll = savedOnly && Object.keys(progress.saved).length === 0;
 
   return (
     <>
       <PageHeader
         title="Resources"
-        subtitle={`Docs, tutorials and videos picked for each level. ${RESOURCES.length} in total.`}
+        subtitle={`Docs, tutorials and videos picked for each level. ${data?.meta.total ?? '...'} in total.`}
       />
       <div className="filters">
-        <RoadmapFilterChips value={rid} onChange={(val) => updateFilter('rid', val)} />
+        <RoadmapFilterChips value={rid} onChange={(value) => updateFilter('rid', value)} />
         <div className="chips" role="group" aria-label="Type">
           {RESOURCE_TYPES.map((type) => {
             const active = ty === type;
@@ -75,7 +78,7 @@ export default function ResourcesPage() {
             placeholder="Search resources"
             aria-label="Search resources"
             value={q}
-            onChange={(e) => updateFilter('q', e.target.value)}
+            onChange={(event) => updateFilter('q', event.target.value)}
           />
           <button
             type="button"
@@ -89,7 +92,13 @@ export default function ResourcesPage() {
       </div>
 
       <div className="card" style={{ padding: '6px 20px' }}>
-        {filteredResources.length === 0 ? (
+        {loading && <p role="status">Loading resources...</p>}
+        {error && (
+          <p className="note" role="alert">
+            {error}
+          </p>
+        )}
+        {!loading && !error && resources.length === 0 && (
           <div className="empty">
             <Illustration kind="saved" />
             <p>
@@ -101,40 +110,41 @@ export default function ResourcesPage() {
               Clear filters
             </button>
           </div>
-        ) : (
-          filteredResources.map((x) => {
-            const saved = Boolean(progress.saved[x.id]);
+        )}
+        {!loading &&
+          !error &&
+          resources.map((resource) => {
+            const saved = Boolean(progress.saved[resource.id]);
             return (
-              <div key={x.id} className="rrow">
+              <div key={resource.id} className="rrow">
                 <div>
                   <b>
                     <a
-                      href={x.u}
+                      href={resource.u}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="lnk"
                     >
-                      {x.t}
+                      {resource.t}
                     </a>
                   </b>
                   <span className="sm muted">
-                    {RM[x.rid].short}, Level {x.lv + 1}
+                    {resource.roadmap_short}, Level {resource.lv + 1}
                   </span>
                 </div>
-                <span className="pill">{x.ty}</span>
+                <span className="pill">{resource.ty}</span>
                 <button
                   type="button"
                   className="icon-btn"
                   aria-pressed={saved}
                   aria-label={saved ? 'Remove from saved' : 'Save resource'}
-                  onClick={() => toggleSavedResource(x.id)}
+                  onClick={() => toggleSavedResource(resource.id)}
                 >
                   <Icon name="bookmark" />
                 </button>
               </div>
             );
-          })
-        )}
+          })}
       </div>
     </>
   );

@@ -1,10 +1,14 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+import { clearSession } from '../services/apiClient';
 
 afterEach(() => {
   cleanup();
+  clearSession();
   localStorage.clear();
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.style.overflow = '';
   window.history.pushState({}, '', '/');

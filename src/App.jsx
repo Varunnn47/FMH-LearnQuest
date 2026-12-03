@@ -75,12 +75,13 @@ function RouteEffects() {
 }
 
 function ProtectedRoute({ children }) {
-  const { isAuthenticated, loggingOutRef, setAuthNotice, setRedirectNext } = useAuth();
+  const { authLoading, isAuthenticated, loggingOutRef, setAuthNotice, setRedirectNext } = useAuth();
   const location = useLocation();
   const from = `${location.pathname}${location.search}`;
   const isLoggingOut = loggingOutRef.current;
 
   useEffect(() => {
+    if (authLoading) return;
     if (!isAuthenticated) {
       if (!loggingOutRef.current) {
         setRedirectNext(from);
@@ -89,8 +90,9 @@ function ProtectedRoute({ children }) {
     } else {
       setRedirectNext('');
     }
-  }, [isAuthenticated, from, loggingOutRef, setAuthNotice, setRedirectNext]);
+  }, [authLoading, isAuthenticated, from, loggingOutRef, setAuthNotice, setRedirectNext]);
 
+  if (authLoading) return <p role="status">Checking your session...</p>;
   if (!isAuthenticated) {
     if (isLoggingOut) {
       return <Navigate to="/" replace />;
@@ -101,8 +103,9 @@ function ProtectedRoute({ children }) {
 }
 
 function GuestRoute({ children }) {
-  const { isAuthenticated, redirectNext } = useAuth();
+  const { authLoading, isAuthenticated, redirectNext } = useAuth();
   const location = useLocation();
+  if (authLoading) return <p role="status">Checking your session...</p>;
   if (isAuthenticated) {
     const target = location.state?.from || redirectNext || '/dashboard';
     return <Navigate to={target} replace />;

@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PBY, RM, ROADMAPS } from '../constants/roadmaps';
+import { RM } from '../constants/roadmaps';
 import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
 import { pstatus } from '../utils/progress';
+import { useApiQuery } from '../hooks/useApiQuery';
 import { Icon } from './Icons';
 import { ProjectActions } from './ProjectActions';
 import { StatusPill } from './StatusPill';
 
 function ProfileEditBody({ onClose }) {
   const { user, updateProfile } = useAuth();
+  const { data: roadmaps } = useApiQuery('/roadmaps');
   const [name, setName] = useState(user?.name || '');
   const [bio, setBio] = useState(user?.bio || '');
   const [interest, setInterest] = useState(user?.interest || 'web');
@@ -18,7 +20,7 @@ function ProfileEditBody({ onClose }) {
   const nameRef = useRef(null);
   const ghRef = useRef(null);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const nextErrors = {};
     const nm = name.trim();
@@ -35,13 +37,13 @@ function ProfileEditBody({ onClose }) {
       else if (nextErrors.gh) ghRef.current?.focus();
       return;
     }
-    updateProfile({
+    const updated = await updateProfile({
       name: nm,
       bio: bio.trim().slice(0, 160),
       interest,
       gh: ghTrim,
     });
-    onClose();
+    if (updated) onClose();
   };
 
   return (
@@ -78,9 +80,9 @@ function ProfileEditBody({ onClose }) {
           value={interest}
           onChange={(e) => setInterest(e.target.value)}
         >
-          {ROADMAPS.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
+          {(roadmaps || []).map((roadmap) => (
+            <option key={roadmap.slug} value={roadmap.slug}>
+              {roadmap.name}
             </option>
           ))}
         </select>
@@ -111,11 +113,37 @@ function ProfileEditBody({ onClose }) {
   );
 }
 
-function ProjectDetailBody({ projectId, onClose }) {
+function ProjectDetailBody({ projectId, project: serverProject, onClose }) {
   const { progress, saveProjectRepo } = useAuth();
-  const x = PBY[projectId];
-  const s = pstatus(progress, x.id);
-  const existingRepo = (progress.proj[x.id] && progress.proj[x.id].repo) || '';
+  const { data, error, loading } = useApiQuery(
+    `/projects/${encodeURIComponent(projectId)}`,
+    !serverProject
+  );
+  const apiProject = data
+    ? {
+        id: data.slug,
+        rid: data.roadmap_slug,
+        lv: data.stage_order,
+        t: data.title,
+        d: data.description,
+        diff: data.difficulty,
+        skills: data.skills,
+        out: data.expected_outcome,
+        ext: data.extensions,
+        tools: data.tools,
+        xp_reward: data.xp_reward,
+        roadmap_name: data.roadmap_name,
+        roadmap_short: data.roadmap_short,
+      }
+    : null;
+  const x = serverProject || apiProject;
+  const projectIdValue = x?.id || projectId;
+  const roadmapId = x?.rid;
+  const stageOrder = x?.lv;
+  const roadmap = RM[roadmapId];
+  const s = pstatus(progress, projectIdValue);
+  const existingRepo =
+    (progress.proj[projectIdValue] && progress.proj[projectIdValue].repo) || '';
   const [repo, setRepo] = useState(existingRepo);
   const [repoError, setRepoError] = useState('');
   const repoInputRef = useRef(null);
@@ -123,7 +151,7 @@ function ProjectDetailBody({ projectId, onClose }) {
   useEffect(() => {
     setRepo(existingRepo);
     setRepoError('');
-  }, [projectId, existingRepo]);
+  }, [projectIdValue, existingRepo]);
 
   const handleRepoSubmit = (e) => {
     e.preventDefault();
@@ -134,21 +162,31 @@ function ProjectDetailBody({ projectId, onClose }) {
       return;
     }
     setRepoError('');
-    saveProjectRepo(x.id, v);
+    saveProjectRepo(projectIdValue, v);
   };
+
+  if (loading && !x) return <p role="status">Loading project...</p>;
+  if (error && !x) {
+    return (
+      <p className="note" role="alert">
+        {error}
+      </p>
+    );
+  }
+  if (!x) return null;
 
   return (
     <>
       <div className="row" style={{ marginBottom: 12 }}>
         <span className="pill acc">
-          {RM[x.rid].name}, Level {x.lv + 1}
+          {x.roadmap_name || roadmap?.name || x.roadmap_short || roadmapId}, Level {stageOrder + 1}
         </span>
         <span className="pill warn">{x.diff}</span>
         <StatusPill status={s} />
       </div>
       <p>{x.d}</p>
       <h4 style={{ margin: '18px 0 6px', fontSize: 15 }}>Expected outcome</h4>
-      <p className="muted">{x.out}</p>
+      <p className="muted">{x.out || x.expected_outcome}</p>
       <h4 style={{ margin: '18px 0 8px', fontSize: 15 }}>Skills you will use</h4>
       <div className="chips">
         {x.skills.map((k) => (
@@ -159,7 +197,7 @@ function ProjectDetailBody({ projectId, onClose }) {
       </div>
       <h4 style={{ margin: '18px 0 8px', fontSize: 15 }}>Recommended tools</h4>
       <div className="chips">
-        {RM[x.rid].stages[x.lv].tools.map((k) => (
+        {(x.tools || roadmap?.stages[stageOrder]?.tools || []).map((k) => (
           <span key={k} className="chip">
             {k}
           </span>
@@ -200,7 +238,7 @@ function ProjectDetailBody({ projectId, onClose }) {
         </form>
       )}
       <div className="mfoot" style={{ justifyContent: 'space-between' }}>
-        <Link className="btn btn-g btn-sm" to={`/roadmap/${x.rid}`} onClick={onClose}>
+        <Link className="btn btn-g btn-sm" to={`/roadmap/${roadmapId}`} onClick={onClose}>
           Open in roadmap
         </Link>
         <div className="row">
@@ -278,9 +316,7 @@ export function ModalHost({ onConfirmLogout }) {
     title = 'Log out of LearnQuest?';
     content = (
       <>
-        <p className="muted">
-          Your progress is saved on this device. You can log back in any time.
-        </p>
+        <p className="muted">Your progress is saved to your account. You can log back in any time.</p>
         <div className="mfoot">
           <button type="button" className="btn btn-g" onClick={closeModal}>
             Cancel
@@ -325,10 +361,13 @@ export function ModalHost({ onConfirmLogout }) {
   } else if (modal.type === 'profile') {
     title = 'Edit profile';
     content = <ProfileEditBody onClose={closeModal} />;
-  } else if (modal.type === 'project' && PBY[modal.id]) {
-    title = PBY[modal.id].t;
+  } else if (modal.type === 'project' && modal.id) {
+    const project = modal.project;
+    title = project?.t || project?.title || 'Project details';
     wide = true;
-    content = <ProjectDetailBody projectId={modal.id} onClose={closeModal} />;
+    content = (
+      <ProjectDetailBody projectId={modal.id} project={modal.project} onClose={closeModal} />
+    );
   }
 
   return (

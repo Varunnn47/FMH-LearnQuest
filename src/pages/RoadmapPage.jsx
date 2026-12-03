@@ -1,77 +1,116 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Icon } from '../components/Icons';
 import { ProgressBar } from '../components/ProgressBar';
 import { ProjectActions } from '../components/ProjectActions';
 import { RoadmapMap } from '../components/RoadmapMap';
 import { StatusPill } from '../components/StatusPill';
-import { XP } from '../constants/gamification';
-import { PBY, RM } from '../constants/roadmaps';
 import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
 import { useToast } from '../context/ToastContext';
-import {
-  currentStage,
-  msKey,
-  pstatus,
-  rmPct,
-  stageComplete,
-  stageDone,
-  stageUnlocked,
-} from '../utils/progress';
+import { useApiQuery } from '../hooks/useApiQuery';
+import { pstatus } from '../utils/progress';
 import NotFoundPage from './NotFoundPage';
+
+function adaptRoadmap(data) {
+  return {
+    id: data.slug,
+    name: data.name,
+    short: data.short_name,
+    desc: data.description,
+    stages: data.stages.map((stage) => ({
+      t: stage.title,
+      focus: stage.focus,
+      m: stage.milestones.map((milestone) => milestone.title),
+      milestoneKeys: stage.milestones.map((milestone) => milestone.key),
+      milestoneRewards: stage.milestones.map((milestone) => milestone.xp_reward),
+      r: stage.resources.map((resource) => ({
+        id: resource.slug,
+        t: resource.title,
+        u: resource.url,
+        ty: resource.resource_type,
+      })),
+      tools: stage.tools,
+      p: {
+        id: stage.project.slug,
+        rid: stage.project.roadmap_slug,
+        lv: stage.project.stage_order,
+        t: stage.project.title,
+        d: stage.project.description,
+        diff: stage.project.difficulty,
+        skills: stage.project.skills,
+        out: stage.project.expected_outcome,
+        ext: stage.project.extensions,
+        tools: stage.project.tools,
+        xp_reward: stage.project.xp_reward,
+      },
+      next: stage.next_text,
+    })),
+  };
+}
 
 export default function RoadmapPage() {
   const { id } = useParams();
   const { progress, markRoadmapVisited, toggleMilestone, toggleSavedResource } = useAuth();
   const { openModal } = useModal();
   const { showToast } = useToast();
+  const { data, error, loading } = useApiQuery(`/roadmaps/${encodeURIComponent(id || '')}`);
+  const [openStage, setOpenStage] = useState(0);
 
-  const roadmap = RM[id];
-  const [openStage, setOpenStage] = useState(() =>
-    roadmap && progress ? currentStage(progress, roadmap.id) : 0
-  );
+  const roadmap = useMemo(() => (data ? adaptRoadmap(data) : null), [data]);
 
   useEffect(() => {
-    if (!roadmap || !progress) return;
-    setOpenStage(currentStage(progress, roadmap.id));
-    markRoadmapVisited(roadmap.id);
-    // Only reset stage selection and mark visited when roadmap id changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+    if (!data || !id) return;
+    setOpenStage(data.current_stage_order);
+    void markRoadmapVisited(id);
+  }, [data, id, markRoadmapVisited]);
 
-  if (!roadmap) {
-    return <NotFoundPage />;
+  if (loading) return <p role="status">Loading roadmap...</p>;
+  if (error) {
+    return (
+      <>
+        <p className="note" role="alert">
+          {error}
+        </p>
+        <Link className="btn btn-g btn-sm" to="/explore">
+          Back to explore
+        </Link>
+      </>
+    );
   }
+  if (!roadmap) return <NotFoundPage />;
 
-  const pct = rmPct(progress, id);
-  const totalMilestones = roadmap.stages.reduce((acc, s) => acc + s.m.length, 0);
-  const completedCount = Object.keys(progress.done).filter(
-    (k) => k.indexOf(`${id}-`) === 0
-  ).length;
-
-  const states = roadmap.stages.map((_, i) =>
-    stageComplete(progress, id, i) ? 'done' : stageUnlocked(progress, id, i) ? 'cur' : 'lock'
+  const milestoneDone = (stageIndex, milestoneIndex) =>
+    Boolean(progress.done[roadmap.stages[stageIndex].milestoneKeys[milestoneIndex]]);
+  const stageDone = (stageIndex) =>
+    roadmap.stages[stageIndex].milestoneKeys.filter((key) => progress.done[key]).length;
+  const stageComplete = (stageIndex) =>
+    stageDone(stageIndex) === roadmap.stages[stageIndex].m.length;
+  const stageUnlocked = (stageIndex) => stageIndex === 0 || stageComplete(stageIndex - 1);
+  const firstIncomplete = roadmap.stages.findIndex((_stage, index) => !stageComplete(index));
+  const currentStage = firstIncomplete < 0 ? roadmap.stages.length - 1 : firstIncomplete;
+  const selected = stageUnlocked(openStage) ? openStage : currentStage;
+  const totalMilestones = roadmap.stages.reduce((total, stage) => total + stage.m.length, 0);
+  const completedCount = roadmap.stages.reduce((total, stage, stageIndex) => {
+    return total + stage.m.filter((_item, index) => milestoneDone(stageIndex, index)).length;
+  }, 0);
+  const pct = totalMilestones ? Math.round((completedCount / totalMilestones) * 100) : 0;
+  const states = roadmap.stages.map((_stage, index) =>
+    stageComplete(index) ? 'done' : stageUnlocked(index) ? 'cur' : 'lock'
   );
 
-  const selected =
-    openStage != null && stageUnlocked(progress, id, openStage)
-      ? openStage
-      : currentStage(progress, id);
-
-  const handleSelectStage = (i) => {
-    if (!stageUnlocked(progress, id, i)) {
-      showToast(`Finish all Level ${i} milestones to unlock Level ${i + 1}.`);
+  const handleSelectStage = (stageIndex) => {
+    if (!stageUnlocked(stageIndex)) {
+      showToast(`Finish all Level ${stageIndex} milestones to unlock Level ${stageIndex + 1}.`);
       return;
     }
-    setOpenStage(i);
+    setOpenStage(stageIndex);
   };
 
   const stage = roadmap.stages[selected];
-  const doneInStage = stageDone(progress, id, selected);
-  const totalInStage = stage.m.length;
-  const project = PBY[`${id}-${selected}`];
-  const projStatus = pstatus(progress, project.id);
+  const doneInStage = stageDone(selected);
+  const project = stage.p;
+  const projectStatus = pstatus(progress, project.id);
 
   return (
     <>
@@ -97,7 +136,7 @@ export default function RoadmapPage() {
       <div className="card" style={{ padding: '14px 10px 6px' }}>
         <RoadmapMap
           states={states}
-          labels={roadmap.stages.map((s) => s.t)}
+          labels={roadmap.stages.map((item) => item.t)}
           selected={selected}
           live
           onSelectStage={handleSelectStage}
@@ -112,8 +151,8 @@ export default function RoadmapPage() {
             </h2>
             <p className="muted">{stage.focus}</p>
           </div>
-          <span className={`pill ${doneInStage === totalInStage ? 'good' : 'acc'}`}>
-            {doneInStage} of {totalInStage} milestones
+          <span className={`pill ${doneInStage === stage.m.length ? 'good' : 'acc'}`}>
+            {doneInStage} of {stage.m.length} milestones
           </span>
         </div>
 
@@ -121,23 +160,22 @@ export default function RoadmapPage() {
           <section>
             <h4>What should I learn?</h4>
             <ul>
-              {stage.m.map((text, j) => {
-                const k = msKey(id, selected, j);
-                const checked = Boolean(progress.done[k]);
+              {stage.m.map((text, milestoneIndex) => {
+                const checked = milestoneDone(selected, milestoneIndex);
                 return (
-                  <li key={k}>
+                  <li key={stage.milestoneKeys[milestoneIndex]}>
                     <button
                       type="button"
                       className="ms"
                       role="checkbox"
                       aria-checked={checked}
-                      onClick={() => toggleMilestone(id, selected, j)}
+                      onClick={() => toggleMilestone(id, selected, milestoneIndex)}
                     >
                       <span className="box">
                         <Icon name="check" />
                       </span>
                       <span>{text}</span>
-                      <span className="xp">+{XP.ms} XP</span>
+                      <span className="xp">+{stage.milestoneRewards[milestoneIndex]} XP</span>
                     </button>
                   </li>
                 );
@@ -148,14 +186,13 @@ export default function RoadmapPage() {
           <section>
             <h4>Where can I learn it?</h4>
             <ul>
-              {stage.r.map((res, j) => {
-                const resId = `${id}-${selected}-${j}`;
-                const saved = Boolean(progress.saved[resId]);
+              {stage.r.map((resource) => {
+                const saved = Boolean(progress.saved[resource.id]);
                 return (
-                  <li key={resId} className="res">
-                    <a href={res.u} target="_blank" rel="noopener noreferrer">
-                      <span className="pill">{res.ty}</span>
-                      {res.t}
+                  <li key={resource.id} className="res">
+                    <a href={resource.u} target="_blank" rel="noopener noreferrer">
+                      <span className="pill">{resource.ty}</span>
+                      {resource.t}
                       <Icon name="ext" />
                     </a>
                     <button
@@ -163,7 +200,7 @@ export default function RoadmapPage() {
                       className="icon-btn"
                       aria-pressed={saved}
                       aria-label={saved ? 'Remove from saved' : 'Save resource'}
-                      onClick={() => toggleSavedResource(resId)}
+                      onClick={() => toggleSavedResource(resource.id)}
                     >
                       <Icon name="bookmark" />
                     </button>
@@ -188,7 +225,7 @@ export default function RoadmapPage() {
             <h4>What&apos;s next?</h4>
             <p className="muted">{stage.next}</p>
             {selected < roadmap.stages.length - 1 &&
-              (stageComplete(progress, id, selected) ? (
+              (stageComplete(selected) ? (
                 <button
                   type="button"
                   className="btn btn-p btn-sm"
@@ -199,7 +236,7 @@ export default function RoadmapPage() {
                 </button>
               ) : (
                 <p className="hint" style={{ marginTop: 8 }}>
-                  Finish all {totalInStage} milestones to unlock Level {selected + 2}.
+                  Finish all {stage.m.length} milestones to unlock Level {selected + 2}.
                 </p>
               ))}
           </section>
@@ -209,23 +246,25 @@ export default function RoadmapPage() {
             <div className="pj">
               <div className="between">
                 <h5>{project.t}</h5>
-                <StatusPill status={projStatus} />
+                <StatusPill status={projectStatus} />
               </div>
               <p className="muted">{project.d}</p>
               <div className="row">
                 <span className="pill warn">{project.diff}</span>
-                {project.skills.map((sk) => (
-                  <span key={sk} className="chip">
-                    {sk}
+                {project.skills.map((skill) => (
+                  <span key={skill} className="chip">
+                    {skill}
                   </span>
                 ))}
               </div>
               <div className="row">
-                <ProjectActions project={project} status={projStatus} />
+                <ProjectActions project={project} status={projectStatus} />
                 <button
                   type="button"
                   className="btn btn-g btn-sm"
-                  onClick={(e) => openModal({ type: 'project', id: project.id }, e.currentTarget)}
+                  onClick={(event) =>
+                    openModal({ type: 'project', id: project.id, project }, event.currentTarget)
+                  }
                 >
                   View details
                 </button>

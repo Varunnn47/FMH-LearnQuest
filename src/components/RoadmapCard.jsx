@@ -4,8 +4,10 @@ import { MiniRoute } from './MiniRoute';
 import { ProgressBar } from './ProgressBar';
 
 export function RoadmapCard({ roadmap, progress }) {
-  const total = roadmap.stages.reduce((acc, s) => acc + s.m.length, 0);
-  const pct = progress ? rmPct(progress, roadmap.id) : 0;
+  const total =
+    roadmap.milestone_count ??
+    roadmap.stages.reduce((acc, s) => acc + (s.m?.length || 0), 0);
+  const pct = roadmap.progress_pct ?? (progress ? rmPct(progress, roadmap.id) : 0);
 
   return (
     <article className="card rmc">
@@ -15,7 +17,7 @@ export function RoadmapCard({ roadmap, progress }) {
       <p>{roadmap.desc}</p>
       <div className="stats">
         <div>
-          <b>{roadmap.stages.length}</b>
+          <b>{roadmap.stage_count ?? roadmap.stages.length}</b>
           <span>Levels</span>
         </div>
         <div>
@@ -23,7 +25,7 @@ export function RoadmapCard({ roadmap, progress }) {
           <span>Milestones</span>
         </div>
         <div>
-          <b>{roadmap.stages.length}</b>
+          <b>{roadmap.project_count ?? roadmap.stages.length}</b>
           <span>Projects</span>
         </div>
       </div>
