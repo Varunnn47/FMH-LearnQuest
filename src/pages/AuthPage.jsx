@@ -69,7 +69,7 @@ function PasswordInput({ id, autoComplete, value, onChange, error, showMeter, in
 }
 
 export default function AuthPage({ mode }) {
-  const { authNotice, redirectNext, login, signup, requestPasswordReset, loginDemo } = useAuth();
+  const { authNotice, redirectNext, login, signup, requestPasswordReset } = useAuth();
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
@@ -101,11 +101,6 @@ export default function AuthPage({ mode }) {
   const finishAuthNavigation = () => {
     const target = redirectNext || '/dashboard';
     navigate(target, { replace: true });
-  };
-
-  const handleDemo = async () => {
-    await loginDemo();
-    finishAuthNavigation();
   };
 
   const handleLoginSubmit = async (e) => {
@@ -253,13 +248,6 @@ export default function AuthPage({ mode }) {
             {busy ? 'Logging in...' : 'Log in'}
           </button>
         </form>
-        <div className="or">or</div>
-        <button className="btn btn-g btn-block" type="button" onClick={handleDemo}>
-          Try the demo account
-        </button>
-        <p className="hint" style={{ marginTop: 10, textAlign: 'center' }}>
-          The demo account comes with sample progress.
-        </p>
         <p className="alt-line">
           New to LearnQuest?{' '}
           <Link className="lnk" to="/signup">

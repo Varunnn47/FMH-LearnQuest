@@ -5,7 +5,7 @@ A guided self-learning web application built by the Future Makers Hub design tea
 ## Features
 
 - **Landing page**: Overview of the 5-question level framework, interactive roadmap preview, roadmaps bento grid, progression showcase, and theme switcher.
-- **Authentication & Demo Mode**: Supabase Auth (sign up, log in, log out) plus an instant in-memory Demo Account (`demo@learnquest.app`) with sample progress (demo progress is not persisted to Supabase).
+- **Authentication**: Supabase Auth (sign up, log in, password reset request, and log out) with persistent profiles and progress.
 - **Guided Roadmaps**: Web Development, UI/UX Design, and AI & Machine Learning — 6 levels each, interactive SVG level map, milestone checklists (+20 XP), level unlock progression (+50 XP), curated resources, tools, and level projects.
 - **Projects Directory**: Filter by roadmap, difficulty, status, and keyword search; inspect project briefs and save repository links.
 - **Resources Library**: Filter curated resources by roadmap, resource type, saved bookmarks, and keyword search.
@@ -19,7 +19,7 @@ A guided self-learning web application built by the Future Makers Hub design tea
 
 - Node.js 22+
 - npm 10+
-- A Supabase project (optional if you only want to explore Demo Mode)
+- A Supabase project with `profiles` and `user_progress` tables
 
 ### Installation
 

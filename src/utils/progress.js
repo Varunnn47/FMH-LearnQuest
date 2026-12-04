@@ -1,5 +1,5 @@
 import { RM } from '../constants/roadmaps';
-import { BADGES, DAILY, LVL, PXP, TITLES, WEEKLY, XP } from '../constants/gamification';
+import { BADGES, DAILY, LVL, TITLES, WEEKLY } from '../constants/gamification';
 import { dayOfYear, daysAgo, today, weekKey } from './date';
 
 export const dailyC = () => DAILY[dayOfYear() % DAILY.length];
@@ -97,42 +97,6 @@ export function normalizeProgress(raw) {
     lastRm: typeof raw.lastRm === 'string' ? raw.lastRm : '',
     log: Array.isArray(raw.log) ? raw.log : [],
   };
-}
-
-export function demoProgress() {
-  const p = blankProgress();
-  [0, 1, 2].forEach((j) => {
-    p.done[msKey('web', 0, j)] = 1;
-  });
-  [0, 1].forEach((j) => {
-    p.done[msKey('web', 1, j)] = 1;
-  });
-  p.cleared['web-0'] = 1;
-  p.proj['web-0'] = { s: 'done', repo: '' };
-  p.saved['web-0-0'] = 1;
-  p.saved['web-1-0'] = 1;
-  p.ch[`d-${daysAgo(1)}`] = 1;
-  p.xp = 5 * XP.ms + XP.clear + PXP.Beginner + XP.daily;
-  p.started.web = 1;
-  p.lastRm = 'web';
-  p.streak = 4;
-  p.best = 4;
-  p.lastDay = daysAgo(1);
-  for (let i = 1; i <= 4; i += 1) {
-    p.days[daysAgo(i)] = 1;
-  }
-  const n = Date.now();
-  const D = 864e5;
-  ['first-step', 'level-clear', 'first-build', 'on-a-roll', 'challenger'].forEach((b, i) => {
-    p.badges[b] = n - D * (4 - (i % 3));
-  });
-  p.log = [
-    { t: n - D, m: 'Completed the daily challenge' },
-    { t: n - D * 2, m: 'Completed a milestone in Web Level 2' },
-    { t: n - D * 3, m: 'Completed project: Personal portfolio website' },
-    { t: n - D * 3, m: 'Cleared Web Level 1' },
-  ];
-  return p;
 }
 
 export function touchStreak(p) {

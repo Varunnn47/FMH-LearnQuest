@@ -7,6 +7,7 @@ const mockSupabaseState = vi.hoisted(() => ({
   profiles: {},
   progressByUser: {},
   authUsers: {},
+  lastResetEmail: null,
   listeners: new Set(),
 }));
 
@@ -20,19 +21,15 @@ vi.mock('../services/supabaseClient', () => {
     auth: {
       onAuthStateChange(cb) {
         mockSupabaseState.listeners.add(cb);
-        cb('INITIAL_SESSION', mockSupabaseState.sessionUser ? { user: mockSupabaseState.sessionUser } : null);
+        cb(
+          'INITIAL_SESSION',
+          mockSupabaseState.sessionUser ? { user: mockSupabaseState.sessionUser } : null
+        );
         return {
           data: {
             subscription: {
               unsubscribe: () => mockSupabaseState.listeners.delete(cb),
             },
-          },
-        };
-      },
-      async getSession() {
-        return {
-          data: {
-            session: mockSupabaseState.sessionUser ? { user: mockSupabaseState.sessionUser } : null,
           },
         };
       },
@@ -136,6 +133,35 @@ function renderAt(path) {
   return render(<App />);
 }
 
+function seedUser({
+  id = 'user-1',
+  email = 'student@college.edu',
+  password = 'Password123!',
+  name = 'Student User',
+  interest = 'web',
+  progress = undefined,
+} = {}) {
+  const user = { id, email, user_metadata: { full_name: name, interest } };
+  mockSupabaseState.authUsers[email] = { password, user };
+  mockSupabaseState.profiles[id] = {
+    id,
+    full_name: name,
+    interest,
+    bio: '',
+    github_url: '',
+    created_at: new Date().toISOString(),
+  };
+  if (progress !== undefined) {
+    mockSupabaseState.progressByUser[id] = { user_id: id, progress };
+  }
+}
+
+async function loginSeededUser(user, email = 'student@college.edu', password = 'Password123!') {
+  await user.type(await screen.findByLabelText('Email'), email);
+  await user.type(screen.getByLabelText('Password'), password);
+  await user.click(screen.getByRole('button', { name: 'Log in' }));
+}
+
 describe('LearnQuest React + Supabase Integration', () => {
   beforeEach(() => {
     mockSupabaseState.sessionUser = null;
@@ -146,7 +172,7 @@ describe('LearnQuest React + Supabase Integration', () => {
     mockSupabaseState.listeners.clear();
   });
 
-  it('renders landing page and toggles theme with persistence', async () => {
+  it('renders landing page without demo button and toggles theme with persistence', async () => {
     const user = userEvent.setup();
     renderAt('/');
 
@@ -156,6 +182,7 @@ describe('LearnQuest React + Supabase Integration', () => {
     expect(screen.getByText('Every level answers five questions')).toBeInTheDocument();
     expect(screen.getByText('Three roadmaps to start')).toBeInTheDocument();
     expect(screen.getByText('Android Development')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Try the demo/i })).not.toBeInTheDocument();
 
     const themeBtn = screen.getByRole('button', { name: /Switch to dark theme/i });
     await user.click(themeBtn);
@@ -167,14 +194,16 @@ describe('LearnQuest React + Supabase Integration', () => {
     expect(localStorage.getItem('lq_theme')).toBe('light');
   });
 
-  it('guards protected routes, shows login notice, and supports demo login', async () => {
+  it('guards protected routes, shows login notice, and redirects after login', async () => {
     const user = userEvent.setup();
+    seedUser({ name: 'Aarav Sharma' });
     renderAt('/roadmap/web');
 
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
     expect(screen.getByText('Log in to continue.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Try the demo/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Try the demo account' }));
+    await loginSeededUser(user);
 
     expect(
       await screen.findByRole('heading', { name: 'Web Development', level: 1 })
@@ -231,10 +260,20 @@ describe('LearnQuest React + Supabase Integration', () => {
 
   it('handles roadmap milestones, stage unlocking, XP, and resource bookmarks', async () => {
     const user = userEvent.setup();
+    seedUser({
+      name: 'Student User',
+      progress: {
+        xp: 170,
+        done: { 'web-0-0': 1, 'web-0-1': 1, 'web-0-2': 1, 'web-1-0': 1, 'web-1-1': 1 },
+        cleared: { 'web-0': 1 },
+        started: { web: 1 },
+        lastRm: 'web',
+      },
+    });
     renderAt('/login');
 
-    await user.click(await screen.findByRole('button', { name: 'Try the demo account' }));
-    expect(await screen.findByRole('heading', { name: /Welcome back, Demo/i })).toBeInTheDocument();
+    await loginSeededUser(user);
+    expect(await screen.findByRole('heading', { name: /Welcome back, Student/i })).toBeInTheDocument();
 
     await user.click(screen.getAllByRole('link', { name: /Explore/i })[0]);
     expect(await screen.findByRole('heading', { name: 'Explore roadmaps' })).toBeInTheDocument();
@@ -270,9 +309,15 @@ describe('LearnQuest React + Supabase Integration', () => {
 
   it('filters projects and resources, updates URL params, and saves project repo links', async () => {
     const user = userEvent.setup();
+    seedUser({
+      name: 'Student User',
+      progress: {
+        saved: { 'web-0-0': 1 },
+      },
+    });
     renderAt('/login');
-    await user.click(await screen.findByRole('button', { name: 'Try the demo account' }));
-    await screen.findByRole('heading', { name: /Welcome back, Demo/i });
+    await loginSeededUser(user);
+    await screen.findByRole('heading', { name: /Welcome back, Student/i });
 
     await user.click(screen.getAllByRole('link', { name: 'Projects' })[0]);
     expect(await screen.findByRole('heading', { name: 'Projects' })).toBeInTheDocument();
@@ -293,7 +338,7 @@ describe('LearnQuest React + Supabase Integration', () => {
     expect(within(dialog).getByText('Start the link with https://')).toBeInTheDocument();
 
     await user.clear(repoInput);
-    await user.type(repoInput, 'https://github.com/demo/doc-qa');
+    await user.type(repoInput, 'https://github.com/student/doc-qa');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Link saved')).toBeInTheDocument();
 
@@ -349,12 +394,14 @@ describe('LearnQuest React + Supabase Integration', () => {
 
   it('renders 404 page on unknown routes and redirects legacy roadmap routes', async () => {
     const user = userEvent.setup();
-    renderAt('/this-route-does-not-exist');
+    seedUser({ name: 'Student User' });
+    const firstRender = renderAt('/this-route-does-not-exist');
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    firstRender.unmount();
 
     renderAt('/login');
-    await user.click(await screen.findByRole('button', { name: 'Try the demo account' }));
-    await screen.findByRole('heading', { name: /Welcome back, Demo/i });
+    await loginSeededUser(user);
+    await screen.findByRole('heading', { name: /Welcome back, Student/i });
 
     window.history.pushState({}, '', '/roadmap-uiux');
     fireEvent(window, new PopStateEvent('popstate'));
@@ -363,7 +410,7 @@ describe('LearnQuest React + Supabase Integration', () => {
     ).toBeInTheDocument();
   });
 
-  it('normalizes empty DB progress objects and supports landing CTA demo login', async () => {
+  it('normalizes empty DB progress objects and null full_name gracefully', async () => {
     const user = userEvent.setup();
     mockSupabaseState.authUsers['empty@college.edu'] = {
       password: 'Password123!',
@@ -380,21 +427,10 @@ describe('LearnQuest React + Supabase Integration', () => {
     mockSupabaseState.progressByUser['u-empty'] = { user_id: 'u-empty', progress: {} };
 
     renderAt('/login');
-    await user.type(await screen.findByLabelText('Email'), 'empty@college.edu');
-    await user.type(screen.getByLabelText('Password'), 'Password123!');
-    await user.click(screen.getByRole('button', { name: 'Log in' }));
+    await loginSeededUser(user, 'empty@college.edu', 'Password123!');
 
     expect(
       await screen.findByRole('heading', { name: /Welcome back, empty$/i })
-    ).toBeInTheDocument();
-
-    await user.click(screen.getAllByRole('button', { name: 'Log out' })[0]);
-    const logoutDlg = await screen.findByRole('dialog');
-    await user.click(within(logoutDlg).getByRole('button', { name: 'Log out' }));
-
-    await user.click(await screen.findByRole('button', { name: 'Try the demo' }));
-    expect(
-      await screen.findByRole('heading', { name: /Welcome back, Demo/i })
     ).toBeInTheDocument();
   });
 });

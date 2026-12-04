@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { PBY, RM } from '../constants/roadmaps';
 import { PXP, XP } from '../constants/gamification';
-import { createDemoUserRecord } from '../services/authService';
 import { supabase } from '../services/supabaseClient';
 import {
   appendLog,
@@ -32,7 +31,6 @@ export function AuthProvider({ children }) {
   usersRef.current = users;
   const loggingOutRef = useRef(false);
   const authUserIdRef = useRef(null);
-  const demoModeRef = useRef(false);
   const writeChainRef = useRef(Promise.resolve());
   const mountedRef = useRef(true);
 
@@ -46,7 +44,6 @@ export function AuthProvider({ children }) {
 
   const loadUserData = useCallback(async (authUser) => {
     if (!authUser) {
-      if (demoModeRef.current) return false;
       if (mountedRef.current) {
         usersRef.current = {};
         setUsers({});
@@ -69,7 +66,7 @@ export function AuthProvider({ children }) {
       .eq('user_id', authUser.id)
       .maybeSingle();
 
-    if (!mountedRef.current || demoModeRef.current) return false;
+    if (!mountedRef.current) return false;
 
     if (profileError || progressError || !profile) {
       console.error(
@@ -147,7 +144,7 @@ export function AuthProvider({ children }) {
       if (!supabase || !userId) return;
       writeChainRef.current = writeChainRef.current
         .then(async () => {
-          if (demoModeRef.current || authUserIdRef.current !== userId) return;
+          if (authUserIdRef.current !== userId) return;
           const { error } = await supabase.from('user_progress').upsert(
             {
               user_id: userId,
@@ -186,7 +183,7 @@ export function AuthProvider({ children }) {
       usersRef.current = nextUsers;
       setUsers(nextUsers);
 
-      if (!demoModeRef.current && authUserIdRef.current) {
+      if (authUserIdRef.current) {
         persistProgress(authUserIdRef.current, nextUser.p);
       }
 
@@ -202,11 +199,10 @@ export function AuthProvider({ children }) {
       if (!supabase) {
         return {
           ok: false,
-          error: 'Supabase is not configured. Add your keys in .env or try the demo account.',
+          error: 'Supabase is not configured. Check your .env file.',
         };
       }
       loggingOutRef.current = false;
-      demoModeRef.current = false;
       const normalized = rawEmail.trim().toLowerCase();
 
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -244,11 +240,10 @@ export function AuthProvider({ children }) {
         return {
           ok: false,
           field: 'email',
-          error: 'Supabase is not configured. Add your keys in .env or try the demo account.',
+          error: 'Supabase is not configured. Check your .env file.',
         };
       }
       loggingOutRef.current = false;
-      demoModeRef.current = false;
       const normalized = rawEmail.trim().toLowerCase();
 
       const { data, error } = await supabase.auth.signUp({
@@ -307,34 +302,10 @@ export function AuthProvider({ children }) {
     return { ok: true, prototype: false };
   }, []);
 
-  const loginDemo = useCallback(async () => {
-    loggingOutRef.current = false;
-    demoModeRef.current = true;
-
-    if (supabase) {
-      await supabase.auth.signOut();
-    }
-
-    const demoEmail = 'demo@learnquest.app';
-    const demoUser = usersRef.current[demoEmail] || createDemoUserRecord();
-
-    authUserIdRef.current = null;
-    const nextUsers = { [demoEmail]: demoUser };
-
-    usersRef.current = nextUsers;
-    setUsers(nextUsers);
-    setEmail(demoEmail);
-    setAuthNotice('');
-
-    showToast(`Welcome, ${demoUser.name.split(' ')[0]}`);
-
-    return demoEmail;
-  }, [showToast]);
-
   const logout = useCallback(async () => {
     loggingOutRef.current = true;
 
-    if (!demoModeRef.current && supabase) {
+    if (supabase) {
       const { error } = await supabase.auth.signOut();
       if (error) {
         loggingOutRef.current = false;
@@ -344,7 +315,6 @@ export function AuthProvider({ children }) {
       }
     }
 
-    demoModeRef.current = false;
     authUserIdRef.current = null;
     usersRef.current = {};
     setUsers({});
@@ -513,7 +483,7 @@ export function AuthProvider({ children }) {
 
   const updateProfile = useCallback(
     async ({ name, bio, interest, gh }) => {
-      if (!demoModeRef.current && authUserIdRef.current && supabase) {
+      if (authUserIdRef.current && supabase) {
         const { error } = await supabase
           .from('profiles')
           .update({
@@ -573,7 +543,6 @@ export function AuthProvider({ children }) {
         login,
         signup,
         requestPasswordReset,
-        loginDemo,
         logout,
         markRoadmapVisited,
         toggleMilestone,

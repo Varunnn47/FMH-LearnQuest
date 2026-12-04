@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Icon, Logo } from '../components/Icons';
 import { ProgressBar } from '../components/ProgressBar';
 import { RoadmapCard } from '../components/RoadmapCard';
@@ -16,20 +16,13 @@ const BADGE_DEMO = [
 ];
 
 export default function LandingPage() {
-  const { isAuthenticated, progress, loginDemo, redirectNext } = useAuth();
-  const navigate = useNavigate();
+  const { isAuthenticated, progress } = useAuth();
 
   const scrollToSection = (id) => {
     const el = document.getElementById(id);
     if (!el) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-  };
-
-  const handleDemo = async () => {
-    await loginDemo();
-    const target = redirectNext || '/dashboard';
-    navigate(target);
   };
 
   return (
@@ -292,19 +285,9 @@ export default function LandingPage() {
                     Open dashboard
                   </Link>
                 ) : (
-                  <>
-                    <Link className="btn btn-w" to="/signup">
-                      Create a free account
-                    </Link>
-                    <button
-                      type="button"
-                      className="btn"
-                      style={{ color: '#fff', borderColor: 'rgba(255,255,255,.5)' }}
-                      onClick={handleDemo}
-                    >
-                      Try the demo
-                    </button>
-                  </>
+                  <Link className="btn btn-w" to="/signup">
+                    Create a free account
+                  </Link>
                 )}
               </div>
             </div>

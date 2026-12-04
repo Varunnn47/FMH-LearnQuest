@@ -54,7 +54,6 @@ export default function ProfilePage() {
                   GitHub <Icon name="ext" />
                 </a>
               )}
-              {Boolean(user.demo) && <span className="pill warn">Demo account</span>}
             </div>
           </div>
           <div className="row">
