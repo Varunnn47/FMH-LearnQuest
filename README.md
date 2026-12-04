@@ -1,6 +1,6 @@
 # LearnQuest
 
-A guided self-learning web application built by the Future Makers Hub design team, migrated to a modular React + Vite architecture with Supabase authentication and user progress persistence.
+A guided self-learning web application built by the Future Makers Hub design team, featuring a React + Vite frontend integrated with Supabase Auth/Database and an optional Python FastAPI + Alembic backend in `backend/`.
 
 ## Features
 
@@ -13,7 +13,7 @@ A guided self-learning web application built by the Future Makers Hub design tea
 - **Profile & Gamification**: Levels, XP progress, streaks, 10 unlockable badges, completed project portfolio, profile editor, and progress reset.
 - **Dark & Light Theme**: System preference detection plus persistent manual override (`lq_theme`).
 
-## Getting Started
+## Getting Started (Frontend + Supabase)
 
 ### Prerequisites
 
@@ -41,25 +41,35 @@ VITE_SUPABASE_URL=https://your-project-id.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
 ```
 
-### Supabase Schema Expectations
+### Supabase Schema Expectations (Frontend)
 
-The frontend expects:
 - **`profiles` table**: `id` (UUID, PK referencing `auth.users`), `full_name`, `interest`, `bio`, `github_url`, `created_at` (with RLS allowing authenticated users to select/update their own row, plus a signup trigger creating the row from `raw_user_meta_data`).
 - **`user_progress` table**: `user_id` (UUID, PK/unique referencing `auth.users`), `progress` (`jsonb`), `updated_at` (`timestamptz`) (with RLS allowing authenticated users to select/insert/update their own row).
 
-### Development Server
+### Development Server, Tests & Build
 
 ```bash
 npm run dev
-```
-
-### Tests & Production Build
-
-```bash
 npm test
 npm run build
 npm run preview
 ```
+
+## Backend (`backend/` — FastAPI + Alembic + Supabase Postgres)
+
+`backend/` contains the Python FastAPI + SQLAlchemy + Alembic service configured to connect directly to Supabase's hosted PostgreSQL (`DATABASE_URL` in `backend/.env`):
+
+```bash
+cd backend
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+```
+
+See [backend/DATABASE_SCHEMA.md](backend/DATABASE_SCHEMA.md) and [backend/app/integrations/supabase/README.md](backend/app/integrations/supabase/README.md) for schema and Supabase JWT exchange details.
 
 ## Project Structure
 
@@ -76,6 +86,10 @@ src/
   utils/        # Date formatting, XP/level/streak calculations, progress helpers
   App.jsx       # React Router routes, legacy hash redirects, route guards
   main.jsx      # Application entry point
+backend/
+  app/          # FastAPI routers, services, repositories, SQLAlchemy models, Alembic migrations
+  scripts/      # Seed scripts
+  tests/        # Pytest suite
 ```
 
 ## Backup
